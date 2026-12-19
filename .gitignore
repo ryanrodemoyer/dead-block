@@ -1,0 +1,4 @@
+artifacts/
+*.log
+node_modules/
+.pi-sessions/
