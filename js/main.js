@@ -23,7 +23,7 @@ try {
 } catch (e) { errorCount++; console.error(e); }
 function input() {
   return { forward: keys.has('KeyW') || keys.has('ArrowUp') || touch.fwd, back: keys.has('KeyS') || keys.has('ArrowDown') || touch.back,
-    left: keys.has('KeyA') || touch.left, right: keys.has('KeyD') || touch.right, sprint: keys.has('ShiftLeft') || keys.has('ShiftRight') || touch.sprint,
+    left: keys.has('KeyA') || touch.left, right: keys.has('KeyD') || touch.right, sprint: keys.has('ShiftLeft') || keys.has('ShiftRight') || touch.sprint, holdBreath: keys.has('Space'),
     turnLeft: keys.has('ArrowLeft') || keys.has('KeyJ'), turnRight: keys.has('ArrowRight') || keys.has('KeyL') };
 }
 addEventListener('keydown', (e) => {
@@ -33,6 +33,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyC') game.setCrouch(!game.player.crouch);
   if (e.code === 'KeyF') game.setFlashlight(!game.player.flashlight);
   if (e.code === 'KeyE' && game.state === 'playing') { audio.unlock(); const r = game.interact(); if (r?.kind === 'relay') audio.relay(); }
+  if (e.code === 'KeyG' && game.state === 'playing') { audio.unlock(); game.throwDecoy(); }
   if (e.code === 'KeyR' && (game.state === 'captured' || game.state === 'escaped')) game.restart();
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
@@ -63,7 +64,7 @@ if (game) requestAnimationFrame(loop);
 window.__DEAD_BLOCK__ = {
   getTelemetry() {
     const p = game.player, s = game.snapshot();
-    return { fps: frames.length ? Math.round(1000 / (percentile(0.5) || 16.7)) : 0, medianFrameMs: +percentile(0.5).toFixed(2), p95FrameMs: +percentile(0.95).toFixed(2), stepMs: 0, gameState: game.state, errorCount, player: { x: p.x, z: p.z, yaw: p.yaw, pitch: p.pitch, stamina: p.stamina, crouch: p.crouch, flashlight: p.flashlight, hidden: p.hidden, noise: p.noise, dread: p.dread, bpm: p.bpm }, hunter: s.hunter, npcs: { total: game.npcs.length, nearestDist: Math.min(...game.npcs.map((n) => Math.hypot(n.x - p.x, n.z - p.z))) }, relays: { active: game.city.relays.filter((r) => r.active).length, total: 3 }, extractionUnlocked: game.extractionUnlocked };
+    return { fps: frames.length ? Math.round(1000 / (percentile(0.5) || 16.7)) : 0, medianFrameMs: +percentile(0.5).toFixed(2), p95FrameMs: +percentile(0.95).toFixed(2), stepMs: 0, gameState: game.state, errorCount, player: { x: p.x, z: p.z, yaw: p.yaw, pitch: p.pitch, stamina: p.stamina, crouch: p.crouch, flashlight: p.flashlight, hidden: p.hidden, noise: p.noise, dread: p.dread, bpm: p.bpm, breath: p.breath, holdingBreath: p.holdingBreath, breathExhausted: p.breathExhausted, decoys: p.decoys }, tuning: s.tuning, phase: s.phase, stats: s.stats, radioTranscript: s.radioTranscript, compass: s.compass, hunter: s.hunter, npcs: { total: game.npcs.length, nearestDist: Math.min(...game.npcs.map((n) => Math.hypot(n.x - p.x, n.z - p.z))) }, relays: { active: game.city.relays.filter((r) => r.active).length, total: 3 }, extractionUnlocked: game.extractionUnlocked };
   },
   getSnapshot() { return game.snapshot(); },
   startGame() { audio?.unlock(); game.start(); },
@@ -72,6 +73,9 @@ window.__DEAD_BLOCK__ = {
   setCrouch(v) { game.setCrouch(v); },
   setFlashlight(v) { game.setFlashlight(v); },
   interact() { return game.interact(); },
+  throwDecoy() { return game.throwDecoy(); },
+  setHoldBreath(v) { game.setHoldBreath(v); },
+  setTuning(v) { game.setTuning(v); },
   stepSim(dt, count = 1, inp = {}) { for (let i = 0; i < count; i++) game.step(dt, inp); return game.snapshot(); },
   restart() { game.restart(); },
   getCityBounds() { return game.city.bounds; },

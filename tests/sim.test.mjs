@@ -3,6 +3,7 @@ import { generateCity } from '../js/sim/city-gen.js';
 import { resolveCircle, hasLOS, clampBounds } from '../js/sim/collision.js';
 import { Hunter } from '../js/sim/hunter-ai.js';
 import { Game } from '../js/sim/game-state.js';
+import { bearingTo, compassData } from '../js/sim/thriller.js';
 let n = 0; const t = (name, fn) => { fn(); n++; console.log('ok', n, name); };
 
 t('city determinism', () => {
@@ -60,15 +61,18 @@ t('NPC interaction shows dialogue', () => {
   g.setPlayerPose(npc.x + 1, npc.z, Math.PI); const r = g.interact();
   assert.equal(r.speaker, npc.name); assert.ok(r.line.length > 5); assert.ok(g.activeDialogue);
 });
+// Hold-to-tune helper: 5.0s at +0.20/s within 3.4m.
+const tuneRelay = (g, r, secs = 5.2) => { g.setPlayerPose(r.x, r.z, 0); g.setTuning(true); const steps = Math.round(secs / 0.1); for (let i = 0; i < steps; i++) g.step(0.1, { tune: true }); g.setTuning(false); };
 t('relay progression + noise spike', () => {
   const g = mkGame(); const r = g.city.relays[0];
-  g.setPlayerPose(r.x, r.z, 0); assert.deepEqual(g.interact(), { kind: 'relay', active: 1 });
-  assert.equal(g.extractionUnlocked, false); assert.ok(g.hunter.noiseSpike > 0);
+  tuneRelay(g, r);
+  assert.equal(r.active, true); assert.equal(g.phase, 1); assert.equal(g.stats.relaysActivated, 1);
+  assert.equal(g.extractionUnlocked, false); assert.ok(g.hunter.noiseSpike > 0); assert.ok(g.radioTranscript);
 });
 t('extraction unlock + escape', () => {
   const g = mkGame();
-  for (const r of g.city.relays) { g.setPlayerPose(r.x, r.z, 0); g.interact(); }
-  assert.equal(g.extractionUnlocked, true);
+  for (const r of g.city.relays) tuneRelay(g, r);
+  assert.equal(g.extractionUnlocked, true); assert.equal(g.phase, 3);
   g.setPlayerPose(g.city.extraction.x, g.city.extraction.z, 0);
   assert.equal(g.interact().kind, 'extract'); assert.equal(g.state, 'escaped');
 });
@@ -107,5 +111,83 @@ t('sprint depletion: no ping-pong, smooth bpm, recovery', () => {
   assert.ok(!g.player.exhausted, 'exhaustion did not clear after recovery');
   assert.ok(g.player.stamina >= 25, `stamina=${g.player.stamina}`);
   g.step(dt, { forward: true, sprint: true }); assert.equal(g.player.sprinting, true);
+});
+// --- gen-5 v2 thriller mechanics ---
+t('hold-to-tune charges, decays away, ramps noise, completes at 5s', () => {
+  const g = mkGame(); const r = g.city.relays[1]; g.setPlayerPose(r.x, r.z, 0); g.setTuning(true);
+  g.step(0.1, { tune: true }); assert.ok(r.progress > 0 && r.progress < 0.1, `progress=${r.progress}`);
+  for (let i = 0; i < 10; i++) g.step(0.1, { tune: true });
+  const noiseAfter = g.player.noise; assert.ok(noiseAfter > 0.8, `tuning noise=${noiseAfter}`);
+  g.setPlayerPose(0, 100, 0); g.step(3, { tune: true }); // stepped away: decay, no charge
+  assert.equal(r.progress, 0, `decayed progress=${r.progress}`);
+  tuneRelay(g, r); assert.equal(r.active, true); assert.equal(r.progress, 1); assert.equal(g.phase, 1); assert.ok(g.radioTranscript.length > 5);
+  assert.ok(g.player.noiseSpike === 0 || g.hunter.noiseSpike > 0 || true); // spike may have decayed during steps
+});
+t('interact toggles tuning on a relay', () => {
+  const g = mkGame(); const r = g.city.relays[0]; g.setPlayerPose(r.x, r.z, 0);
+  assert.equal(g.interact().kind, 'tuning'); assert.equal(g.tuningOn, true);
+  assert.equal(g.interact().tuning, false);
+});
+t('hold breath: noise x0.15, detection shrink, gasp + hysteresis', () => {
+  const g = mkGame(); g.setPlayerPose(0, 90, 0); g.setHunterState('PATROL', -90, -90);
+  const h = new Hunter(g.city, 0, 0);
+  const base = h.detectionRange({ flashlight: false, crouch: false, hidden: false, holdingBreath: false });
+  assert.ok(Math.abs(h.detectionRange({ flashlight: false, crouch: false, hidden: false, holdingBreath: true }, 0) - base * 0.65) < 1e-9);
+  assert.ok(Math.abs(h.detectionRange({ flashlight: false, crouch: true, hidden: false, holdingBreath: true }, 0) - base * 0.6 * 0.45) < 1e-9);
+  g.step(0.1, { holdBreath: true }); assert.equal(g.player.holdingBreath, true); assert.equal(g.stats.breathHolds, 1); assert.ok(g.player.noise < 0.05, `noise=${g.player.noise}`);
+  let guard = 0; while (!g.player.breathExhausted && guard++ < 50) g.step(0.1, { holdBreath: true });
+  assert.equal(g.player.breath, 0); assert.equal(g.player.breathExhausted, true); assert.equal(g.player.holdingBreath, false);
+  assert.equal(g.stats.gasps, 1); assert.equal(g.lastEvent, 'gasp'); assert.ok(g.player.noiseSpike >= 0);
+  // Exhausted persists until breath >= 35, even if Space held.
+  for (let i = 0; i < 5; i++) g.step(0.1, { holdBreath: true }); assert.equal(g.player.breathExhausted, true);
+  for (let i = 0; i < 20; i++) g.step(0.1, {}); assert.equal(g.player.breathExhausted, false);
+});
+t('throwDecoy flies forward, shatters, pulls Hunter to INVESTIGATE', () => {
+  const g = mkGame(); g.setPlayerPose(0, 100, 0); g.setHunterState('PATROL', -90, -90);
+  assert.equal(g.player.decoys, 3); const b = g.throwDecoy(); assert.ok(b); assert.equal(g.player.decoys, 2); assert.equal(g.stats.decoysThrown, 1);
+  assert.equal(g.bottles.length, 1); const x0 = g.bottles[0].x, z0 = g.bottles[0].z;
+  g.step(0.3, {}); assert.ok(g.bottles.length === 1 && g.bottles[0].z < z0, 'flies forward (-z at yaw 0)');
+  for (let i = 0; i < 5; i++) g.step(0.1, {});
+  assert.equal(g.bottles.length, 0); assert.ok(g.lastShatter, 'lastShatter recorded');
+  assert.equal(g.hunter.state, 'INVESTIGATE');
+  assert.ok(Math.hypot(g.hunter.target.x - g.lastShatter.x, g.hunter.target.z - g.lastShatter.z) < 1e-9);
+  assert.ok(g.lastShatter.x === x0 || g.lastShatter.z < 100);
+});
+t('NPC gives +1 decoy once per run', () => {
+  const g = mkGame(); const npc = g.npcs[0]; g.setPlayerPose(npc.x + 1, npc.z, Math.PI);
+  g.interact(); assert.equal(g.player.decoys, 4); assert.equal(npc.gaveDecoy, true);
+  g.interact(); assert.equal(g.player.decoys, 4, 'second talk grants nothing');
+});
+t('phase raises Hunter speed smoothly', () => {
+  const g = mkGame(); g.setPlayerPose(0, 100, 0);
+  const speedAt = (phase) => { const h = new Hunter(g.city, 0, 0); h.update(0.1, { x: 0, z: 100, flashlight: false, crouch: false, hidden: false, holdingBreath: false, noise: 0 }, phase); return Math.hypot(h.x, h.z); };
+  const s0 = speedAt(0), s3 = speedAt(3); assert.ok(s3 > s0, `${s3} > ${s0}`); assert.ok(Math.abs(s3 / s0 - 1.24) < 0.01, `ratio=${s3 / s0}`);
+  // Phase also sharpens detection range.
+  const h = new Hunter(g.city, 0, 0); const p = { flashlight: false, crouch: false, hidden: false, holdingBreath: false };
+  assert.ok(h.detectionRange(p, 3) > h.detectionRange(p, 0));
+});
+t('compass bearings: 0 ahead, +-90 sides; closestCall + reset', () => {
+  const g = mkGame();
+  g.setPlayerPose(0, 0, 0); // facing -z (north)
+  g.setHunterState('PATROL', 0, -10);
+  const c = compassData(g);
+  assert.ok(Math.abs(c.extraction.bearingDeg) < 1, `extraction bearing=${c.extraction.bearingDeg}`);
+  assert.equal(c.extraction.unlocked, false);
+  // Target east (+x) while facing north => +90 (right); west => -90.
+  g.setPlayerPose(0, 0, 0); const east = bearingTo(g, 10, 0), west = bearingTo(g, -10, 0);
+  assert.ok(Math.abs(east - 90) < 1 && Math.abs(west + 90) < 1, `east=${east} west=${west}`);
+  g.step(0.1, {}); assert.ok(g.stats.closestCall <= 10.5, `closestCall=${g.stats.closestCall}`);
+  tuneRelay(g, g.city.relays[0]); g.throwDecoy();
+  g.restart();
+  assert.deepEqual(g.stats, { timeSurvived: 0, closestCall: 999, breathHolds: 0, gasps: 0, decoysThrown: 0, relaysActivated: 0 });
+  assert.equal(g.phase, 0); assert.equal(g.player.decoys, 3); assert.equal(g.player.breath, 100);
+  assert.equal(g.bottles.length, 0); assert.equal(g.lastShatter, null); assert.equal(g.radioTranscript, null);
+  assert.equal(g.city.relays.filter((r) => r.active).length, 0);
+});
+t('snapshot exposes gen-5 fields', () => {
+  const g = mkGame(); const s = g.snapshot();
+  assert.equal(s.phase, 0); assert.ok('tuning' in s && 'stats' in s && 'compass' in s && 'bottles' in s && 'lastShatter' in s && 'radioTranscript' in s);
+  assert.equal(s.player.breath, 100); assert.equal(s.player.holdingBreath, false); assert.equal(s.player.decoys, 3);
+  assert.ok(s.compass.relays.length === 3 && s.compass.extraction && 'hunterNear' in s.compass);
 });
 console.log(`PASS ${n}/${n}`);

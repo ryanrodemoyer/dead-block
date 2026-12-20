@@ -1,6 +1,6 @@
 // Survivor behaviours + dialogue lookup. Zero DOM.
 export function createNpcs(city) {
-  return city.npcs.map((n) => ({ ...n, behavior: 'idle', dialogueIndex: 0, phase: Math.random() * 6 }));
+  return city.npcs.map((n) => ({ ...n, behavior: 'idle', dialogueIndex: 0, gaveDecoy: false, phase: Math.random() * 6 }));
 }
 export function updateNpcs(npcs, hunter, dt, time) {
   for (const n of npcs) {

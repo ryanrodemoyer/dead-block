@@ -3,6 +3,7 @@ import { generateCity } from './city-gen.js';
 import { moveCircle, hasLOS, clampBounds } from './collision.js';
 import { Hunter, hunterDist } from './hunter-ai.js';
 import { createNpcs, updateNpcs, nearestNpc, dialogueFor } from './npc-ai.js';
+import { RADIO_LINES, freshStats, updateBreath, updateTuning, updateBottles, compassData } from './thriller.js';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const SPAWN = { x: 0, z: 104, yaw: 0 };
 export class Game {
@@ -12,12 +13,15 @@ export class Game {
   }
   reset() {
     this.state = 'title'; this.time = 0;
-    this.player = { x: SPAWN.x, z: SPAWN.z, yaw: SPAWN.yaw, pitch: 0, stamina: 100, crouch: false, flashlight: false, hidden: false, noise: 0, dread: 0, bpm: 62, bpmSmooth: 62, exhausted: false, sprinting: false, moving: false, noiseSpike: 0 };
+    this.player = { x: SPAWN.x, z: SPAWN.z, yaw: SPAWN.yaw, pitch: 0, stamina: 100, crouch: false, flashlight: false, hidden: false, noise: 0, dread: 0, bpm: 62, bpmSmooth: 62, exhausted: false, sprinting: false, moving: false, noiseSpike: 0, breath: 100, holdingBreath: false, breathExhausted: false, decoys: 3 };
     this.hunter = new Hunter(this.city, -90, -90);
     this.npcs = createNpcs(this.city);
-    this.city.relays.forEach((r) => (r.active = false));
+    this.city.relays.forEach((r) => { r.active = false; r.progress = 0; });
     this.activeDialogue = null; this.message = ''; this.extractionUnlocked = false;
-    this.lastInteract = null;
+    this.lastInteract = null; this.lastEvent = null;
+    this.phase = 0; this.stats = freshStats();
+    this.tuning = null; this.tuningOn = false; this.holdBreathOn = false; this.tuneLevel = 0;
+    this.bottles = []; this.lastShatter = null; this.radioTranscript = null;
   }
   start() { this.reset(); this.state = 'playing'; }
   restart() { this.start(); }
@@ -33,48 +37,80 @@ export class Game {
   }
   setCrouch(v) { this.player.crouch = !!v; }
   setFlashlight(v) { this.player.flashlight = !!v; }
+  setTuning(v) { this.tuningOn = !!v; }
+  setHoldBreath(v) { this.holdBreathOn = !!v; }
   nearestRelay(radius = 3.2) {
     let best = null, bd = radius;
     for (const r of this.city.relays) { const d = Math.hypot(r.x - this.player.x, r.z - this.player.z); if (d < bd) { best = r; bd = d; } }
     return best;
   }
+  nearestUnactivatedRelay(radius = 3.4) {
+    for (const r of this.city.relays) if (!r.active) {
+      if (Math.hypot(r.x - this.player.x, r.z - this.player.z) < radius) return r;
+    }
+    return null;
+  }
   prompt() {
     if (this.state !== 'playing') return null;
     const n = nearestNpc(this.npcs, this.player, 2.8); if (n) return { kind: 'npc', label: `[E] Talk to ${n.npc.name}`, npc: n.npc };
-    const r = this.nearestRelay(); if (r) return r.active ? null : { kind: 'relay', label: '[E] Activate Relay', relay: r };
+    const r = this.nearestRelay(); if (r) return r.active ? null : { kind: 'relay', label: this.tuningOn ? '[E] Stop tuning relay' : '[E] Tune Relay (hold 5s)', relay: r };
     if (Math.hypot(this.city.extraction.x - this.player.x, this.city.extraction.z - this.player.z) < 3.5)
       return this.extractionUnlocked ? { kind: 'extract', label: '[E] Extract — North Overpass' } : { kind: 'locked', label: 'Gate sealed — activate all 3 relays' };
     return null;
   }
-  interact() {
+  completeRelay(relay) {
+    relay.active = true; relay.progress = 1;
+    this.player.noiseSpike = 1.4; this.hunter.noiseSpike = 1.4;
+    this.stats.relaysActivated++;
+    this.phase = this.city.relays.filter((r) => r.active).length;
+    this.extractionUnlocked = this.phase >= 3;
+    this.radioTranscript = RADIO_LINES[(this.stats.relaysActivated - 1) % RADIO_LINES.length];
+    this.message = this.extractionUnlocked ? 'All relays live. The north gate is open.' : `Relay active (${this.phase}/3). The city heard that.`;
+    this.lastInteract = { kind: 'relay', id: relay.id };
+    this.tuningOn = false; this.tuning = null;
+    return { kind: 'relay', id: relay.id, active: this.phase };
+  }
+  interact(instant = false) {
     if (this.state !== 'playing') return null;
     const pr = this.prompt(); if (!pr) return null;
-    if (pr.kind === 'npc') { this.activeDialogue = dialogueFor(pr.npc); this.dialogueUntil = this.time + 6; this.lastInteract = { kind: 'npc', npc: pr.npc.id }; return this.activeDialogue; }
+    if (pr.kind === 'npc') {
+      this.activeDialogue = dialogueFor(pr.npc); this.dialogueUntil = this.time + 6;
+      if (!pr.npc.gaveDecoy) { pr.npc.gaveDecoy = true; this.player.decoys++; }
+      this.lastInteract = { kind: 'npc', npc: pr.npc.id }; return this.activeDialogue;
+    }
     if (pr.kind === 'relay') {
-      pr.relay.active = true; this.player.noiseSpike = 1.2; this.hunter.noiseSpike = 1.2;
-      const active = this.city.relays.filter((r) => r.active).length;
-      this.extractionUnlocked = active >= 3;
-      this.message = this.extractionUnlocked ? 'All relays live. The north gate is open.' : `Relay active (${active}/3). The city heard that.`;
-      this.lastInteract = { kind: 'relay', id: pr.relay.id };
-      return { kind: 'relay', active };
+      if (instant) return this.completeRelay(pr.relay);
+      this.tuningOn = !this.tuningOn;
+      this.lastInteract = { kind: 'tuning', id: pr.relay.id, tuning: this.tuningOn };
+      return { kind: 'tuning', id: pr.relay.id, tuning: this.tuningOn, progress: pr.relay.progress || 0 };
     }
     if (pr.kind === 'extract' && this.extractionUnlocked) { this.state = 'escaped'; this.activeDialogue = null; this.lastInteract = { kind: 'extract' }; return { kind: 'extract' }; }
     return null;
   }
+  throwDecoy() {
+    const p = this.player;
+    if (this.state !== 'playing' || p.decoys <= 0) return null;
+    p.decoys--; this.stats.decoysThrown++;
+    const b = { x: p.x, z: p.z, dx: Math.sin(p.yaw), dz: -Math.cos(p.yaw), speed: 13, timer: 0.6 };
+    this.bottles.push(b);
+    this.lastEvent = 'throwDecoy';
+    return { ...b };
+  }
   step(dt, input = {}) {
     if (this.state !== 'playing') return;
-    this.time += dt; if (this.activeDialogue && this.time > (this.dialogueUntil || 0)) this.activeDialogue = null; const p = this.player;
+    this.time += dt; this.stats.timeSurvived += dt;
+    if (this.activeDialogue && this.time > (this.dialogueUntil || 0)) this.activeDialogue = null;
+    const p = this.player;
     if (input.crouch !== undefined) p.crouch = !!input.crouch;
     if (input.flashlight !== undefined) p.flashlight = !!input.flashlight;
-    // Look
     if (input.turnLeft) p.yaw -= 1.9 * dt;
     if (input.turnRight) p.yaw += 1.9 * dt;
     if (input.lookDx) p.yaw += input.lookDx * 0.0026;
     if (input.lookDy) p.pitch = clamp(p.pitch + input.lookDy * 0.0022, -1.2, 1.2);
-    // Movement: forward = (sin yaw, -cos yaw); yaw 0 faces north (-z).
+    const wantTune = input.tune !== undefined ? !!input.tune : this.tuningOn;
+    const wantHold = input.holdBreath !== undefined ? !!input.holdBreath : this.holdBreathOn;
     const fwd = { x: Math.sin(p.yaw), z: -Math.cos(p.yaw) };
     const right = { x: Math.cos(p.yaw), z: Math.sin(p.yaw) };
-    // Exhaustion hysteresis: once depleted, stay exhausted until stamina recovers to 25.
     if (p.exhausted && p.stamina >= 25) p.exhausted = false;
     const sprinting = !!input.sprint && !p.crouch && !p.exhausted && p.stamina > 0;
     p.sprinting = sprinting;
@@ -92,17 +128,20 @@ export class Game {
     p.stamina = clamp(p.stamina + (sprinting && p.moving ? -22 * dt : 13 * dt), 0, 100);
     if (sprinting && p.moving && p.stamina <= 0) p.exhausted = true;
     p.hidden = p.crouch && this.city.hidingSpots.some((h) => Math.hypot(h.x - p.x, h.z - p.z) < 2.4);
+    updateBreath(this, dt, wantHold);
     p.noise = p.noiseSpike > 0 ? 1 : p.crouch ? 0.08 : sprinting && p.moving ? 1 : p.moving ? 0.4 : 0.02;
-    if (p.noiseSpike > 0) p.noiseSpike -= dt;
-    // Hunter + NPCs, dread/BPM escalation, capture.
-    const d = this.hunter.update(dt, p);
+    if (p.holdingBreath) p.noise *= 0.15;
+    updateTuning(this, dt, wantTune);
+    if (p.noiseSpike > 0) { p.noise = 1; p.noiseSpike -= dt; }
+    updateBottles(this, dt);
+    const d = this.hunter.update(dt, p, this.phase);
+    if (d < this.stats.closestCall) this.stats.closestCall = d;
     updateNpcs(this.npcs, this.hunter, dt, this.time);
     const stateWeight = { PATROL: 0, INVESTIGATE: 0.25, STALK: 0.55, HUNT: 1, SEARCH: 0.4 }[this.hunter.state] || 0;
     const proximity = clamp(1 - d / 30, 0, 1);
     p.dread = clamp(stateWeight * 0.7 + proximity * 0.45, 0, 1);
     const targetBpm = 62 + p.dread * 68 + (p.moving && sprinting ? 8 : 0);
     if (p.bpmSmooth === undefined) p.bpmSmooth = p.bpm;
-    // Exponential smoothing: never snap ±8 in one frame; float internally so Math.round doesn't stall small steps.
     p.bpmSmooth += (targetBpm - p.bpmSmooth) * (1 - Math.exp(-8 * dt));
     p.bpm = Math.round(p.bpmSmooth);
     if (d < 1.2 && (this.hunter.state === 'HUNT' || this.hunter.state === 'STALK')) { this.state = 'captured'; this.activeDialogue = null; }
@@ -111,11 +150,13 @@ export class Game {
   snapshot() {
     const p = this.player, d = hunterDist(this.hunter, p);
     return {
-      state: this.state, time: this.time,
+      state: this.state, time: this.time, phase: this.phase, tuning: this.tuning,
+      stats: { ...this.stats }, radioTranscript: this.radioTranscript,
+      compass: compassData(this), bottles: this.bottles.map((b) => ({ ...b })), lastShatter: this.lastShatter,
       player: { ...p },
       hunter: { state: this.hunter.state, x: this.hunter.x, z: this.hunter.z, dist: d, hasLOS: hasLOS(this.hunter.x, this.hunter.z, p.x, p.z, this.city.colliders) },
       npcs: this.npcs.map((n) => ({ id: n.id, name: n.name, x: n.x, z: n.z, behavior: n.behavior })),
-      relays: this.city.relays.map((r) => ({ id: r.id, x: r.x, z: r.z, active: r.active })),
+      relays: this.city.relays.map((r) => ({ id: r.id, x: r.x, z: r.z, active: r.active, progress: r.progress || 0 })),
       extractionUnlocked: this.extractionUnlocked, activeDialogue: this.activeDialogue, message: this.message,
     };
   }
