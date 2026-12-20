@@ -11,7 +11,7 @@ export function mulberry32(seed) {
 const PITCH = 36, BLOCK = 24, HALF = 126;
 export function generateCity(seed = 1337) {
   const rng = mulberry32(seed);
-  const buildings = [], colliders = [], lamps = [], cars = [], barricades = [], hidingSpots = [];
+  const buildings = [], colliders = [], lamps = [], cars = [], barricades = [], hidingSpots = [], rubble = [];
   const roadLines = [-108, -72, -36, 0, 36, 72, 108];
   for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) {
     const cx = -90 + i * PITCH, cz = -90 + j * PITCH;
@@ -28,7 +28,7 @@ export function generateCity(seed = 1337) {
     // Occasional wreck / barricade on the block's south road edge.
     if (rng() < 0.7) {
       const x = cx + (rng() - 0.5) * 10, z = cz + BLOCK / 2 + 5.5;
-      const car = { x, z, yaw: (rng() - 0.5) * 0.5, w: 4.2, l: 2, rust: rng(), dead: rng() < 0.4 };
+      const car = { x, z, yaw: (rng() - 0.5) * 0.5, w: 1.9, l: 4.4, rust: rng(), dead: rng() < 0.4 };
       cars.push(car);
       colliders.push({ minX: x - 2.1, maxX: x + 2.1, minZ: z - 1, maxZ: z + 1, kind: 'car' });
     }
@@ -38,11 +38,16 @@ export function generateCity(seed = 1337) {
       colliders.push({ minX: x - 1.8, maxX: x + 1.8, minZ: z - 0.5, maxZ: z + 0.5, kind: 'barricade' });
     }
     if (rng() < 0.6) hidingSpots.push({ x: cx + (rng() - 0.5) * 14, z: cz + BLOCK / 2 + 3.2, kind: 'dumpster' });
+    if (rng() < 0.8) rubble.push({ x: cx + (rng() - 0.5) * 12, z: cz + BLOCK / 2 + 4.5, seed: rng() });
   }
   for (const rx of roadLines) for (const rz of roadLines) {
     if (Math.abs(rx) <= 18 && Math.abs(rz) <= 18) continue; // plaza interior
     lamps.push({ x: rx + 5.5, z: rz + 5.5, phase: rng() * Math.PI * 2, intensity: 0.85 + rng() * 0.3 });
   }
+  // Guarantee readable props on the opening north avenue (x=0, spawn z=104 looking north).
+  if (!cars.some((c) => Math.abs(c.x) < 9 && c.z > 40 && c.z < 85)) cars.push({ x: 3.5, z: 68, yaw: 0.08, w: 1.9, l: 4.4, rust: 0.6, dead: true });
+  if (!barricades.some((b) => Math.abs(b.x) < 9 && b.z > 80 && b.z < 95)) barricades.push({ x: -3.5, z: 86, yaw: 0 });
+  if (!lamps.some((l) => Math.abs(l.x) < 12 && Math.abs(l.z - 72) < 8)) lamps.push({ x: 5.5, z: 72.5, phase: 0.7, intensity: 1.0 });
   const waypoints = [];
   for (const rx of roadLines) for (const rz of roadLines) waypoints.push({ x: rx, z: rz });
   const npcs = [
@@ -59,7 +64,7 @@ export function generateCity(seed = 1337) {
   ];
   return {
     seed, bounds: { minX: -HALF, maxX: HALF, minZ: -HALF, maxZ: HALF },
-    buildings, colliders, lamps, cars, barricades, hidingSpots, waypoints,
+    buildings, colliders, lamps, cars, barricades, hidingSpots, rubble, waypoints,
     npcs, relays, extraction: { x: 0, z: -118, name: 'North Overpass / Subway Gate' },
     plaza: { x: 0, z: 0, w: 60, d: 60 }, roadLines, pitch: PITCH,
   };

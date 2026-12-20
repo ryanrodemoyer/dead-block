@@ -1,6 +1,6 @@
 // Raw WebGL2 renderer: static city + instanced-model characters + ash particles.
 import { WORLD_VS, WORLD_FS, PARTICLE_VS, PARTICLE_FS } from './shaders.js';
-import { groundGeometry, cityGeometry, characterGeometry, particleGeometry } from './geometry.js';
+import { groundGeometry, cityGeometry, hunterGeometry, npcGeometry, particleGeometry } from './geometry.js';
 const I = () => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 function persp(fov, a, n, f) {
   const t = 1 / Math.tan(fov / 2), m = new Float32Array(16);
@@ -51,10 +51,11 @@ export class Renderer {
   build(city) {
     this.groundBuf = this.upload(groundGeometry(city));
     this.cityBuf = this.upload(cityGeometry(city));
-    this.hunterBuf = this.upload(characterGeometry({ tall: true, coat: [0.04, 0.04, 0.05] }));
+    this.hunterBuf = this.upload(hunterGeometry());
     this.npcBufs = new Map();
     const coats = [[0.35, 0.25, 0.15], [0.2, 0.3, 0.22], [0.3, 0.22, 0.35], [0.4, 0.32, 0.2], [0.22, 0.25, 0.35]];
-    city.npcs.forEach((n, i) => this.npcBufs.set(n.id, this.upload(characterGeometry({ tall: false, coat: coats[i % coats.length] }))));
+    const skins = [[0.48, 0.38, 0.3], [0.42, 0.33, 0.26], [0.55, 0.44, 0.35], [0.38, 0.3, 0.24], [0.5, 0.4, 0.32]];
+    city.npcs.forEach((n, i) => this.npcBufs.set(n.id, this.upload(npcGeometry(coats[i % coats.length], skins[i % skins.length]))));
     const pg = particleGeometry(420);
     const mk = (data, type) => { const b = this.gl.createBuffer(); this.gl.bindBuffer(type, b); this.gl.bufferData(type, data, this.gl.STATIC_DRAW); return b; };
     this.part = { pos: mk(new Float32Array(pg.pos), this.gl.ARRAY_BUFFER), seed: mk(new Float32Array(pg.seed), this.gl.ARRAY_BUFFER), count: pg.pos.length / 3 };
@@ -92,8 +93,8 @@ export class Renderer {
     const lights = [], cols = [];
     const sorted = [...state.city.lamps].map((l) => ({ ...l, d: Math.hypot(l.x - eye[0], l.z - eye[2]) })).sort((a, b) => a.d - b.d).slice(0, 4);
     for (const l of sorted) { const flick = 0.75 + 0.25 * Math.sin(time * 9 + l.phase) * Math.sin(time * 3.7 + l.phase * 2);
-      lights.push([l.x, 4.9, l.z, 2.6 * flick * l.intensity]); cols.push([1.0, 0.6, 0.2]); }
-    lights.push([state.hunter.x, 1.6, state.hunter.z, 1.4]); cols.push([0.7, 0.85, 1.0]);
+      lights.push([l.x + 1.3, 4.85, l.z, 2.6 * flick * l.intensity]); cols.push([1.0, 0.6, 0.2]); }
+    lights.push([state.hunter.x, 2.6, state.hunter.z, 0.5]); cols.push([0.7, 0.85, 1.0]);
     for (const r of state.city.relays) { lights.push([r.x, 2.8, r.z, r.active ? 2.2 : 1.0]); cols.push(r.active ? [1, 0.4, 0.1] : [1, 0.6, 0.2]); }
     gl.uniform4fv(gl.getUniformLocation(this.prog, 'uLights'), new Float32Array(lights.flat()));
     gl.uniform3fv(gl.getUniformLocation(this.prog, 'uLightCol'), new Float32Array(cols.flat()));

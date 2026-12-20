@@ -20,7 +20,7 @@ export class UI {
     e.objective.textContent = `Relays ${game.city.relays.filter((r) => r.active).length}/3${game.extractionUnlocked ? ' — Gate open' : ''}`;
     const pr = game.prompt();
     e.prompt.textContent = pr ? pr.label : ''; e.prompt.style.visibility = pr ? 'visible' : 'hidden';
-    if (game.activeDialogue) { e.dialogue.style.display = 'flex'; e.speaker.textContent = game.activeDialogue.speaker; e.line.textContent = game.activeDialogue.line; }
+    if (game.state === 'playing' && game.activeDialogue) { e.dialogue.style.display = 'flex'; e.speaker.textContent = game.activeDialogue.speaker; e.line.textContent = game.activeDialogue.line; }
     else e.dialogue.style.display = 'none';
     if (game.message) { e.message.textContent = game.message; setTimeout(() => { game.message = ''; e.message.textContent = ''; }, 3500); }
     const deg = Math.round(((p.yaw * 180 / Math.PI) % 360 + 360) % 360);

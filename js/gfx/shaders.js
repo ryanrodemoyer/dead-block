@@ -22,14 +22,19 @@ float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
 void main(){
   vec3 N = normalize(vNorm);
   vec3 base = vColor;
-  if(vType < 0.5){ // ground: asphalt / sidewalk / plaza
+  if(vType < 0.5){ // ground: dark weathered asphalt, faded dashed centre lines
     float n = noise(vWorld.xz*0.8)*0.35 + noise(vWorld.xz*3.1)*0.2;
-    base *= 0.75 + n;
-    float lane = abs(fract((vWorld.x+18.0)/36.0)-0.5);
-    if(lane < 0.012 && abs(vWorld.z) < 126.0) base += vec3(0.55,0.42,0.18)*0.7;
-    float lane2 = abs(fract((vWorld.z+18.0)/36.0)-0.5);
-    if(lane2 < 0.012) base += vec3(0.5,0.38,0.15)*0.7;
-    if(abs(vWorld.x) < 30.0 && abs(vWorld.z) < 30.0) base = mix(base, vec3(0.38,0.36,0.33), 0.6); // plaza stone
+    base *= 0.7 + n;
+    float dx = abs(fract((vWorld.x+18.0)/36.0)-0.5)*36.0; // dist to x-road centre
+    float dz = abs(fract((vWorld.z+18.0)/36.0)-0.5)*36.0;
+    float dashX = step(0.5, fract(vWorld.z/4.5)); float dashZ = step(0.5, fract(vWorld.x/4.5));
+    if(dx < 0.16 && dashX > 0.5) base = mix(base, vec3(0.42,0.36,0.24), 0.45); // faded dash
+    if(dz < 0.16 && dashZ > 0.5) base = mix(base, vec3(0.42,0.36,0.24), 0.45);
+    if(dx < 5.0 && dz < 5.0 && max(dx,dz) > 2.2) { // crosswalk bars at intersections
+      float bar = step(0.6, fract((dx > dz ? vWorld.x : vWorld.z)/1.6));
+      if(bar > 0.5) base = mix(base, vec3(0.4,0.38,0.34), 0.4);
+    }
+    if(abs(vWorld.x) < 30.0 && abs(vWorld.z) < 30.0) base = mix(base, vec3(0.34,0.32,0.29), 0.6); // plaza stone
   } else if(vType < 1.5){ // building facade: concrete + window grid
     float n = noise(vec2(vWorld.x*0.6, vWorld.y*0.6))*0.3 + noise(vec2(vWorld.z*0.6, vWorld.y*0.6))*0.2;
     base *= 0.8 + n;
@@ -51,8 +56,10 @@ void main(){
     base = mix(base, vec3(0.85,0.5,0.2), pow(max(0.0,1.0-t*2.2),3.0)*0.5);
   } else if(vType < 4.5){ // lamp head / beacon glow
     base = vec3(1.0,0.62,0.22) * (1.4 + 0.35*sin(uTime*9.0 + vWorld.x*3.1));
-  } else if(vType < 5.5){ // Hunter eyes: pale glow
-    base = vec3(0.85,0.95,1.0) * 2.2;
+  } else if(vType < 5.5){ // Hunter eyes: pale glow (kept modest)
+    base = vec3(0.85,0.95,1.0) * 1.4;
+  } else if(vType > 6.5){ // characters: no facade/rust/window patterns, muted only
+    base = vColor * (0.85 + 0.3*noise(vWorld.xz*6.0 + vWorld.y*4.0));
   } else { // beacon / emissive amber
     base = vec3(1.0,0.55,0.15) * 1.8;
   }
@@ -63,13 +70,16 @@ void main(){
     vec3 lp = uLights[i].xyz; float inten = uLights[i].w;
     vec3 L = lp - vWorld; float d = length(L); L/=max(d,0.001);
     col += base * uLightCol[i] * inten * max(dot(N,L),0.0) / (1.0 + d*0.22 + d*d*0.03);
-    col += uLightCol[i] * inten * 0.10 / (1.0 + d*0.3); // ambient spill
+    float charMask = step(6.5, vType);
+    col += uLightCol[i] * inten * 0.10 * (1.0 - charMask*0.75) / (1.0 + d*0.3); // ambient spill (suppressed on characters)
   }
   if(uFlashOn > 0.5){
     vec3 F = vWorld - uFlashPos; float fd = length(F); F/=max(fd,0.001);
     float cone = pow(max(dot(F,uFlashDir),0.0), 18.0);
-    col += base * vec3(1.0,0.9,0.7) * cone * 3.0 / (1.0 + fd*0.12 + fd*fd*0.015);
+    float charMask = step(6.5, vType);
+    col += base * vec3(1.0,0.9,0.7) * cone * mix(3.0, 0.55, charMask) / (1.0 + fd*0.12 + fd*fd*0.015); // clamped on characters
   }
+  if(step(6.5, vType) > 0.5) col = min(col, vec3(0.55)); // hard cap: never neon
   float dist = length(vWorld - uCam);
   float fog = 1.0 - exp(-dist*dist*0.00045);
   vec3 fogCol = vec3(0.36,0.28,0.2);

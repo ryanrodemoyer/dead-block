@@ -1,4 +1,5 @@
 // Procedural geometry builders: boxes, ground, cars, lamps, humanoids. No DOM.
+// Surface types: 0 ground, 1 building, 2 prop, 3 sky, 4 lamp glow, 5 eyes, 6 emissive, 7 character (muted, no facade/rust patterns).
 export function createGeo() { return { pos: [], norm: [], col: [], type: [], idx: [] }; }
 function quad(g, a, b, c, d, n, color, type) {
   const o = g.pos.length / 3;
@@ -15,29 +16,63 @@ export function addBox(g, cx, cy, cz, w, h, d, color, type = 1) {
   quad(g, [x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], [0, -1, 0], color, type);
 }
 export function groundGeometry(city) {
-  const g = createGeo(), s = 126;
-  addBox(g, 0, -0.5, 0, s * 2, 1, s * 2, [0.22, 0.21, 0.2], 0);
-  addBox(g, city.plaza.x, 0.25, city.plaza.z, city.plaza.w, 0.5, city.plaza.d, [0.34, 0.32, 0.3], 0);
+  const g = createGeo();
+  addBox(g, 0, -0.5, 0, 252, 1, 252, [0.16, 0.15, 0.15], 0); // dark weathered asphalt
+  addBox(g, city.plaza.x, 0.25, city.plaza.z, city.plaza.w, 0.5, city.plaza.d, [0.3, 0.28, 0.25], 0);
+  // Raised sidewalks + curbs flanking every road centreline.
+  for (const r of city.roadLines) for (const s of [-1, 1]) {
+    for (const axis of ['x', 'z']) {
+      const off = s * 4.7, cur = s * 5.9;
+      if (axis === 'x') {
+        addBox(g, r, 0.08, off, 252, 0.16, 2.4, [0.36, 0.33, 0.29], 0);
+        addBox(g, r, 0.11, cur, 252, 0.22, 0.35, [0.2, 0.18, 0.16], 0);
+      } else {
+        addBox(g, off, 0.08, r, 2.4, 0.16, 252, [0.36, 0.33, 0.29], 0);
+        addBox(g, cur, 0.11, r, 0.35, 0.22, 252, [0.2, 0.18, 0.16], 0);
+      }
+    }
+  }
   return g;
 }
 export function cityGeometry(city) {
   const g = createGeo();
   for (const b of city.buildings) {
     const tone = b.tone;
-    addBox(g, b.x, b.h / 2, b.z, b.w, b.h, b.d, [0.32 * tone, 0.3 * tone, 0.28 * tone], 1);
-    addBox(g, b.x, b.h + 0.5, b.z, b.w + 0.8, 1, b.d + 0.8, [0.26 * tone, 0.25 * tone, 0.24 * tone], 1); // cornice
+    addBox(g, b.x, 1.5, b.z, b.w + 0.4, 3, b.d + 0.4, [0.09, 0.09, 0.1], 1); // dark storefront plinth
+    addBox(g, b.x, b.h / 2, b.z, b.w, b.h, b.d, [0.3 * tone, 0.28 * tone, 0.26 * tone], 1);
+    addBox(g, b.x, b.h + 0.45, b.z, b.w + 0.9, 0.9, b.d + 0.9, [0.24 * tone, 0.22 * tone, 0.21 * tone], 1); // cornice
+    addBox(g, b.x, b.h + 1.1, b.z, b.w * 0.82, 0.5, b.d * 0.82, [0.2 * tone, 0.19 * tone, 0.18 * tone], 1); // parapet
+    // Storefront awnings on N/S faces + pilasters on E/W faces.
+    for (const s of [-1, 1]) {
+      addBox(g, b.x, 3.3, b.z + s * (b.d / 2 + 0.55), b.w * 0.8, 0.16, 1.1, [0.18, 0.13, 0.1], 1);
+      addBox(g, b.x + s * (b.w / 2 + 0.15), 5, b.z, 0.3, 10, 0.3, [0.22 * tone, 0.21 * tone, 0.2 * tone], 1);
+    }
   }
   for (const c of city.cars) {
-    const rust = [0.4 + c.rust * 0.2, 0.16, 0.1];
-    addBox(g, c.x, 0.45, c.z, c.l, 0.7, c.w, rust, 2);
-    addBox(g, c.x, 1.05, c.z, c.l * 0.55, 0.55, c.w * 0.82, [0.08, 0.09, 0.1], 2);
-    for (const [dx, dz] of [[-1.2, -1], [1.2, -1], [-1.2, 1], [1.2, 1]]) addBox(g, c.x + dx, 0.35, c.z + dz, 0.5, 0.7, 0.35, [0.03, 0.03, 0.03], 2);
+    const rust = [0.38 + c.rust * 0.18, 0.15, 0.09];
+    addBox(g, c.x, 0.42, c.z, c.l, 0.65, c.w, rust, 2); // body
+    addBox(g, c.x - c.l * 0.28, 0.62, c.z, c.l * 0.3, 0.35, c.w * 0.92, rust, 2); // hood
+    addBox(g, c.x, 1.02, c.z, c.l * 0.5, 0.55, c.w * 0.82, [0.07, 0.09, 0.1], 2); // cabin / glass
+    addBox(g, c.x + c.l * 0.28, 0.62, c.z, c.l * 0.3, 0.35, c.w * 0.92, rust, 2); // trunk
+    for (const [dx, dz] of [[-1.35, -0.95], [1.35, -0.95], [-1.35, 0.95], [1.35, 0.95]])
+      addBox(g, c.x + dx, 0.32, c.z + dz, 0.55, 0.64, 0.35, [0.02, 0.02, 0.02], 2);
   }
-  for (const b of city.barricades) addBox(g, b.x, 0.55, b.z, 3.6, 0.5, 0.5, [0.55, 0.45, 0.3], 2);
-  for (const h of city.hidingSpots) addBox(g, h.x, 0.9, h.z, 2.6, 1.8, 1.4, [0.14, 0.2, 0.13], 2);
-  for (const l of city.lamps) {
-    addBox(g, l.x, 2.4, l.z, 0.22, 4.8, 0.22, [0.1, 0.1, 0.11], 2);
-    addBox(g, l.x, 4.9, l.z, 0.7, 0.25, 0.7, [1, 0.62, 0.22], 4);
+  for (const b of city.barricades) {
+    addBox(g, b.x, 0.3, b.z, 3.6, 0.6, 0.5, [0.45, 0.36, 0.24], 2);
+    addBox(g, b.x - 1.5, 0.75, b.z, 0.3, 0.9, 0.4, [0.35, 0.28, 0.18], 2);
+    addBox(g, b.x + 1.5, 0.75, b.z, 0.3, 0.9, 0.4, [0.35, 0.28, 0.18], 2);
+    addBox(g, b.x, 0.95, b.z, 3.8, 0.32, 0.28, [0.55, 0.44, 0.28], 2);
+  }
+  for (const h of city.hidingSpots) addBox(g, h.x, 0.9, h.z, 2.6, 1.8, 1.4, [0.13, 0.19, 0.12], 2);
+  for (const r of city.rubble || []) {
+    addBox(g, r.x, 0.12, r.z, 0.6 + r.seed, 0.24, 0.5, [0.32, 0.29, 0.26], 2);
+    addBox(g, r.x + 0.8, 0.09, r.z + 0.5, 0.5, 0.18, 0.4, [0.25, 0.23, 0.2], 2);
+  }
+  for (const l of city.lamps) { // pole + angled arm + sodium housing
+    addBox(g, l.x, 2.4, l.z, 0.22, 4.8, 0.22, [0.09, 0.09, 0.1], 2);
+    addBox(g, l.x + 0.65, 4.95, l.z, 1.4, 0.18, 0.18, [0.09, 0.09, 0.1], 2);
+    addBox(g, l.x + 1.3, 4.85, l.z, 0.75, 0.18, 0.38, [1, 0.62, 0.22], 4);
+    addBox(g, l.x + 1.3, 4.7, l.z, 0.5, 0.14, 0.3, [0.12, 0.1, 0.08], 2);
   }
   for (const r of city.relays) {
     addBox(g, r.x, 0.8, r.z, 1.2, 1.6, 0.5, [0.2, 0.18, 0.16], 2);
@@ -46,31 +81,43 @@ export function cityGeometry(city) {
   }
   addBox(g, city.extraction.x, 2.2, city.extraction.z, 8, 4.4, 1.2, [0.25, 0.24, 0.22], 1);
   addBox(g, city.extraction.x, 4.8, city.extraction.z, 8.4, 0.5, 1.6, [0.9, 0.4, 0.1], 6);
-  // Sky dome
-  addBox(g, 0, 30, 0, 500, 160, 500, [0.2, 0.18, 0.16], 3);
+  addBox(g, 0, 30, 0, 500, 160, 500, [0.2, 0.18, 0.16], 3); // sky dome
   return g;
 }
-// Humanoid in local space, facing -z. tall=true => gaunt 2.45m Hunter.
-export function characterGeometry({ tall = false, coat = [0.05, 0.05, 0.06] } = {}) {
-  const g = createGeo(); const s = tall ? 1.35 : 1;
-  const hip = 0.95 * s, headY = (tall ? 2.35 : 1.78) * s;
-  addBox(g, -0.16 * s, 0.45 * s, 0, 0.28 * s, 0.9 * s, 0.28 * s, coat, 2);
-  addBox(g, 0.16 * s, 0.45 * s, 0, 0.28 * s, 0.9 * s, 0.28 * s, coat, 2);
-  addBox(g, 0, (hip + headY - 0.32 * s) / 2, 0, (tall ? 0.85 : 0.6) * s, headY - hip - 0.3 * s, 0.4 * s, coat, 2); // coat torso
-  addBox(g, -0.42 * s, 1.25 * s, 0, 0.18 * s, 0.9 * s, 0.2 * s, coat, 2);
-  addBox(g, 0.42 * s, 1.25 * s, 0, 0.18 * s, 0.9 * s, 0.2 * s, coat, 2);
-  addBox(g, 0, headY, -0.02, 0.34 * s, 0.36 * s, 0.34 * s, [0.65, 0.58, 0.5], 2);
-  if (tall) { // pale glowing eyes on the -z face
-    addBox(g, -0.09 * s, headY + 0.04, -0.28 * s, 0.07, 0.05, 0.04, [1, 1, 1], 5);
-    addBox(g, 0.09 * s, headY + 0.04, -0.28 * s, 0.07, 0.05, 0.04, [1, 1, 1], 5);
+// Hunter: ~2.78m gaunt silhouette, all type 7 (no facade/rust/flashlight blowout), pale eyes only.
+export function hunterGeometry() {
+  const g = createGeo(), dark = [0.045, 0.045, 0.055], coat = [0.07, 0.07, 0.09];
+  for (const s of [-1, 1]) {
+    addBox(g, s * 0.11, 0.65, 0, 0.14, 1.3, 0.16, dark, 7); // long thin legs
+    addBox(g, s * 0.11, 0.08, -0.05, 0.16, 0.16, 0.34, dark, 7); // boots
+    addBox(g, s * 0.28, 1.2, -0.1, 0.09, 1.35, 0.12, coat, 7); // long dangling arms
+    addBox(g, s * 0.28, 0.48, -0.1, 0.11, 0.12, 0.14, coat, 7); // hands
   }
+  addBox(g, 0, 1.45, 0.03, 0.52, 0.8, 0.34, coat, 7); // flared coat skirt
+  addBox(g, 0, 1.95, 0.02, 0.44, 0.6, 0.3, coat, 7); // narrow hunched torso
+  addBox(g, 0, 2.28, 0, 0.12, 0.26, 0.12, dark, 7); // slender neck
+  addBox(g, 0, 2.58, 0.02, 0.34, 0.5, 0.32, dark, 7); // hood
+  addBox(g, 0, 2.62, -0.02, 0.27, 0.4, 0.26, [0.05, 0.05, 0.06], 7); // tall narrow head
+  addBox(g, 0, 2.82, -0.14, 0.38, 0.06, 0.22, dark, 7); // brim
+  for (const s of [-1, 1]) addBox(g, s * 0.065, 2.64, -0.16, 0.055, 0.03, 0.03, [0.85, 0.95, 1.0], 5); // pale eyes
+  return g;
+}
+// Grounded survivor: muted skin/jacket, distinct proportions, type 7.
+export function npcGeometry(coat = [0.35, 0.25, 0.15], skin = [0.48, 0.38, 0.3]) {
+  const g = createGeo(), pants = [0.16, 0.15, 0.14];
+  for (const s of [-1, 1]) {
+    addBox(g, s * 0.13, 0.45, 0, 0.22, 0.9, 0.24, pants, 7);
+    addBox(g, s * 0.13, 0.06, -0.03, 0.24, 0.12, 0.34, [0.08, 0.07, 0.06], 7);
+    addBox(g, s * 0.34, 1.12, -0.04, 0.14, 0.62, 0.18, coat, 7);
+  }
+  addBox(g, 0, 1.22, 0, 0.5, 0.68, 0.3, coat, 7);
+  addBox(g, 0, 1.62, 0, 0.14, 0.18, 0.14, skin, 7);
+  addBox(g, 0, 1.82, 0, 0.27, 0.33, 0.27, skin, 7);
+  addBox(g, 0, 1.99, 0, 0.29, 0.1, 0.29, [0.12, 0.1, 0.09], 7); // hair / cap
   return g;
 }
 export function particleGeometry(count = 420) {
   const pos = [], seed = [];
-  for (let i = 0; i < count; i++) {
-    pos.push((Math.random() - 0.5) * 250, Math.random() * 12 + 0.3, (Math.random() - 0.5) * 250);
-    seed.push(Math.random());
-  }
+  for (let i = 0; i < count; i++) { pos.push((Math.random() - 0.5) * 250, Math.random() * 12 + 0.3, (Math.random() - 0.5) * 250); seed.push(Math.random()); }
   return { pos, seed };
 }

@@ -49,7 +49,7 @@ export class Game {
   interact() {
     if (this.state !== 'playing') return null;
     const pr = this.prompt(); if (!pr) return null;
-    if (pr.kind === 'npc') { this.activeDialogue = dialogueFor(pr.npc); this.lastInteract = { kind: 'npc', npc: pr.npc.id }; return this.activeDialogue; }
+    if (pr.kind === 'npc') { this.activeDialogue = dialogueFor(pr.npc); this.dialogueUntil = this.time + 6; this.lastInteract = { kind: 'npc', npc: pr.npc.id }; return this.activeDialogue; }
     if (pr.kind === 'relay') {
       pr.relay.active = true; this.player.noiseSpike = 1.2; this.hunter.noiseSpike = 1.2;
       const active = this.city.relays.filter((r) => r.active).length;
@@ -58,12 +58,12 @@ export class Game {
       this.lastInteract = { kind: 'relay', id: pr.relay.id };
       return { kind: 'relay', active };
     }
-    if (pr.kind === 'extract' && this.extractionUnlocked) { this.state = 'escaped'; this.lastInteract = { kind: 'extract' }; return { kind: 'extract' }; }
+    if (pr.kind === 'extract' && this.extractionUnlocked) { this.state = 'escaped'; this.activeDialogue = null; this.lastInteract = { kind: 'extract' }; return { kind: 'extract' }; }
     return null;
   }
   step(dt, input = {}) {
     if (this.state !== 'playing') return;
-    this.time += dt; const p = this.player;
+    this.time += dt; if (this.activeDialogue && this.time > (this.dialogueUntil || 0)) this.activeDialogue = null; const p = this.player;
     if (input.crouch !== undefined) p.crouch = !!input.crouch;
     if (input.flashlight !== undefined) p.flashlight = !!input.flashlight;
     // Look
@@ -97,7 +97,7 @@ export class Game {
     const proximity = clamp(1 - d / 30, 0, 1);
     p.dread = clamp(stateWeight * 0.7 + proximity * 0.45, 0, 1);
     p.bpm = Math.round(62 + p.dread * 68 + (p.moving && sprinting ? 8 : 0));
-    if (d < 1.2 && (this.hunter.state === 'HUNT' || this.hunter.state === 'STALK')) this.state = 'captured';
+    if (d < 1.2 && (this.hunter.state === 'HUNT' || this.hunter.state === 'STALK')) { this.state = 'captured'; this.activeDialogue = null; }
     return p;
   }
   snapshot() {

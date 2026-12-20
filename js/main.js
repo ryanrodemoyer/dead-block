@@ -5,7 +5,14 @@ import { UI } from './ui.js';
 const canvas = document.getElementById('gl');
 let game, renderer, audio, ui, errorCount = 0;
 window.addEventListener('error', (e) => { errorCount++; console.error(e.message); });
-const keys = new Set(); let dragging = false, lastX = 0, lastY = 0, locked = false;
+const keys = new Set(); const touch = { fwd: false, left: false, right: false }; let dragging = false, lastX = 0, lastY = 0, locked = false;
+document.querySelectorAll('#touch button').forEach((b) => {
+  const act = (down) => { const t = b.dataset.t;
+    if (t in touch) touch[t] = down;
+    else if (down) { if (t === 'crouch') game?.setCrouch(!game.player.crouch); if (t === 'flash') game?.setFlashlight(!game.player.flashlight); if (t === 'interact' && game?.state === 'playing') game.interact(); } };
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); act(true); });
+  b.addEventListener('pointerup', () => act(false)); b.addEventListener('pointerleave', () => act(false)); b.addEventListener('pointercancel', () => act(false));
+});
 function resize() { const dpr = Math.min(devicePixelRatio || 1, 2); canvas.width = innerWidth * dpr; canvas.height = innerHeight * dpr; }
 addEventListener('resize', resize); resize();
 try {
@@ -15,8 +22,8 @@ try {
   ui = new UI({ start: () => { audio.unlock(); game.start(); }, restart: () => game.restart(), resume: () => { if (game.state === 'paused') game.state = 'playing'; } });
 } catch (e) { errorCount++; console.error(e); }
 function input() {
-  return { forward: keys.has('KeyW') || keys.has('ArrowUp'), back: keys.has('KeyS') || keys.has('ArrowDown'),
-    left: keys.has('KeyA'), right: keys.has('KeyD'), sprint: keys.has('ShiftLeft') || keys.has('ShiftRight'),
+  return { forward: keys.has('KeyW') || keys.has('ArrowUp') || touch.fwd, back: keys.has('KeyS') || keys.has('ArrowDown'),
+    left: keys.has('KeyA') || touch.left, right: keys.has('KeyD') || touch.right, sprint: keys.has('ShiftLeft') || keys.has('ShiftRight'),
     turnLeft: keys.has('ArrowLeft') || keys.has('KeyJ'), turnRight: keys.has('ArrowRight') || keys.has('KeyL') };
 }
 addEventListener('keydown', (e) => {

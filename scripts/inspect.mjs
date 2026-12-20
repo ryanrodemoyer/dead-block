@@ -5,11 +5,13 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { get as httpGet } from 'node:http';
+import { createServer } from 'node:net';
+const freePort = () => new Promise((res, rej) => { const s = createServer(); s.once('error', rej); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const OUT = join(ROOT, 'artifacts', 'latest');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
-const PORT = 4190, DBG = 9223;
+const PORT = 4190; let DBG;
 let server, chrome, ws, seq = 0; const pending = new Map(); const consoleErrors = [];
 async function waitFor(fn, label, timeout = 20000) {
   const end = Date.now() + timeout;
@@ -42,7 +44,7 @@ async function main() {
   mkdirSync(OUT, { recursive: true });
   server = spawn(process.execPath, ['server.mjs'], { cwd: ROOT, env: { ...process.env, PORT: String(PORT) }, stdio: 'ignore' });
   await waitFor(async () => httpOk(`http://127.0.0.1:${PORT}/`), 'server');
-  if (process.platform === 'win32' && await httpOk(`http://127.0.0.1:${DBG}/json/version`)) spawnSync('taskkill', ['/F', '/IM', 'chrome.exe'], { env: { ...process.env, MSYS_NO_PATHCONV: '1' } }), await sleep(1500);
+  DBG = await freePort(); // dynamically chosen debug port; never touch other Chrome processes
   const profile = mkdtempSync(join(tmpdir(), 'deadblock-chrome-'));
   chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${DBG}`, '--remote-debugging-address=127.0.0.1',
     '--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
