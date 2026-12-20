@@ -6,6 +6,10 @@ function quad(g, a, b, c, d, n, color, type) {
   for (const v of [a, b, c, d]) { g.pos.push(...v); g.norm.push(...n); g.col.push(...color); g.type.push(type); }
   g.idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
 }
+// Flat dark contact-shadow decal (type 8, unlit in shader) — grounds props, never a box.
+export function addShadow(g, cx, cz, w, d) {
+  quad(g, [cx - w / 2, 0.03, cz + d / 2], [cx + w / 2, 0.03, cz + d / 2], [cx + w / 2, 0.03, cz - d / 2], [cx - w / 2, 0.03, cz - d / 2], [0, 1, 0], [0.03, 0.03, 0.03], 8);
+}
 export function addBox(g, cx, cy, cz, w, h, d, color, type = 1) {
   const x0 = cx - w / 2, x1 = cx + w / 2, y0 = cy - h / 2, y1 = cy + h / 2, z0 = cz - d / 2, z1 = cz + d / 2;
   quad(g, [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], [0, 0, 1], color, type);
@@ -49,15 +53,22 @@ export function cityGeometry(city) {
     }
   }
   for (const c of city.cars) {
-    const rust = [0.38 + c.rust * 0.18, 0.15, 0.09];
-    addBox(g, c.x, 0.42, c.z, c.l, 0.65, c.w, rust, 2); // body
-    addBox(g, c.x - c.l * 0.28, 0.62, c.z, c.l * 0.3, 0.35, c.w * 0.92, rust, 2); // hood
-    addBox(g, c.x, 1.02, c.z, c.l * 0.5, 0.55, c.w * 0.82, [0.07, 0.09, 0.1], 2); // cabin / glass
-    addBox(g, c.x + c.l * 0.28, 0.62, c.z, c.l * 0.3, 0.35, c.w * 0.92, rust, 2); // trunk
-    for (const [dx, dz] of [[-1.35, -0.95], [1.35, -0.95], [-1.35, 0.95], [1.35, 0.95]])
-      addBox(g, c.x + dx, 0.32, c.z + dz, 0.55, 0.64, 0.35, [0.02, 0.02, 0.02], 2);
+    addShadow(g, c.x, c.z, c.l + 0.5, c.w + 0.5);
+    // Muted weathered paint palette — no bright toy slabs.
+    const paints = [[0.32, 0.22, 0.16], [0.2, 0.22, 0.24], [0.3, 0.26, 0.2], [0.26, 0.18, 0.16]];
+    const paint = paints[Math.floor(c.rust * paints.length) % paints.length];
+    addBox(g, c.x, 0.42, c.z, c.l, 0.65, c.w, paint, 2); // body
+    addBox(g, c.x - c.l * 0.28, 0.62, c.z, c.l * 0.3, 0.35, c.w * 0.92, paint, 2); // hood
+    addBox(g, c.x, 1.02, c.z, c.l * 0.5, 0.55, c.w * 0.82, [0.05, 0.07, 0.09], 2); // recessed dark cabin
+    addBox(g, c.x + c.l * 0.18, 1.06, c.z, c.l * 0.12, 0.42, c.w * 0.84, [0.13, 0.17, 0.19], 2); // windshield contrast band
+    addBox(g, c.x + c.l * 0.28, 0.62, c.z, c.l * 0.3, 0.35, c.w * 0.92, paint, 2); // trunk
+    for (const [dx, dz] of [[-1.35, -0.95], [1.35, -0.95], [-1.35, 0.95], [1.35, 0.95]]) {
+      addBox(g, c.x + dx, 0.32, c.z + dz, 0.55, 0.64, 0.35, [0.02, 0.02, 0.02], 2); // wheel
+      addBox(g, c.x + dx, 0.32, c.z + dz + Math.sign(dz) * 0.05, 0.3, 0.22, 0.42, [0.28, 0.28, 0.27], 2); // hub
+    }
   }
   for (const b of city.barricades) {
+    addShadow(g, b.x, b.z, 3.8, 0.8);
     addBox(g, b.x, 0.3, b.z, 3.6, 0.6, 0.5, [0.45, 0.36, 0.24], 2);
     addBox(g, b.x - 1.5, 0.75, b.z, 0.3, 0.9, 0.4, [0.35, 0.28, 0.18], 2);
     addBox(g, b.x + 1.5, 0.75, b.z, 0.3, 0.9, 0.4, [0.35, 0.28, 0.18], 2);
@@ -68,10 +79,12 @@ export function cityGeometry(city) {
     addBox(g, r.x, 0.12, r.z, 0.6 + r.seed, 0.24, 0.5, [0.32, 0.29, 0.26], 2);
     addBox(g, r.x + 0.8, 0.09, r.z + 0.5, 0.5, 0.18, 0.4, [0.25, 0.23, 0.2], 2);
   }
-  for (const l of city.lamps) { // pole + angled arm + sodium housing
+  for (const l of city.lamps) { // STRICTLY pole + angled overhanging arm + glowing bulb head.
+    // No cone/halo geometry here (opaque pass): warm light-pool comes from the
+    // renderer point lights in the shader, never from pole-mounted boxes.
     addBox(g, l.x, 2.4, l.z, 0.22, 4.8, 0.22, [0.09, 0.09, 0.1], 2);
     addBox(g, l.x + 0.65, 4.95, l.z, 1.4, 0.18, 0.18, [0.09, 0.09, 0.1], 2);
-    addBox(g, l.x + 1.3, 4.85, l.z, 0.75, 0.18, 0.38, [1, 0.62, 0.22], 4);
+    addBox(g, l.x + 1.3, 4.85, l.z, 0.75, 0.18, 0.38, [1, 0.62, 0.22], 4); // sodium bulb head
     addBox(g, l.x + 1.3, 4.7, l.z, 0.5, 0.14, 0.3, [0.12, 0.1, 0.08], 2);
   }
   for (const r of city.relays) {
@@ -87,6 +100,7 @@ export function cityGeometry(city) {
 // Hunter: ~2.78m gaunt silhouette, all type 7 (no facade/rust/flashlight blowout), pale eyes only.
 export function hunterGeometry() {
   const g = createGeo(), dark = [0.045, 0.045, 0.055], coat = [0.07, 0.07, 0.09];
+  addShadow(g, 0, 0, 0.85, 1.15);
   for (const s of [-1, 1]) {
     addBox(g, s * 0.11, 0.65, 0, 0.14, 1.3, 0.16, dark, 7); // long thin legs
     addBox(g, s * 0.11, 0.08, -0.05, 0.16, 0.16, 0.34, dark, 7); // boots
@@ -105,6 +119,7 @@ export function hunterGeometry() {
 // Grounded survivor: muted skin/jacket, distinct proportions, type 7.
 export function npcGeometry(coat = [0.35, 0.25, 0.15], skin = [0.48, 0.38, 0.3]) {
   const g = createGeo(), pants = [0.16, 0.15, 0.14];
+  addShadow(g, 0, 0, 0.8, 1.0);
   for (const s of [-1, 1]) {
     addBox(g, s * 0.13, 0.45, 0, 0.22, 0.9, 0.24, pants, 7);
     addBox(g, s * 0.13, 0.06, -0.03, 0.24, 0.12, 0.34, [0.08, 0.07, 0.06], 7);
@@ -112,7 +127,9 @@ export function npcGeometry(coat = [0.35, 0.25, 0.15], skin = [0.48, 0.38, 0.3])
   }
   addBox(g, 0, 1.22, 0, 0.5, 0.68, 0.3, coat, 7);
   addBox(g, 0, 1.62, 0, 0.14, 0.18, 0.14, skin, 7);
+  addBox(g, 0, 1.55, -0.16, 0.3, 0.16, 0.12, [0.5, 0.35, 0.2], 7); // muted warm scarf
   addBox(g, 0, 1.82, 0, 0.27, 0.33, 0.27, skin, 7);
+  addBox(g, 0, 1.82, 0.13, 0.3, 0.36, 0.12, coat, 7); // subtle hood behind head
   addBox(g, 0, 1.99, 0, 0.29, 0.1, 0.29, [0.12, 0.1, 0.09], 7); // hair / cap
   return g;
 }

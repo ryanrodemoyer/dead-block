@@ -93,7 +93,8 @@ export class Renderer {
     const lights = [], cols = [];
     const sorted = [...state.city.lamps].map((l) => ({ ...l, d: Math.hypot(l.x - eye[0], l.z - eye[2]) })).sort((a, b) => a.d - b.d).slice(0, 4);
     for (const l of sorted) { const flick = 0.75 + 0.25 * Math.sin(time * 9 + l.phase) * Math.sin(time * 3.7 + l.phase * 2);
-      lights.push([l.x + 1.3, 4.85, l.z, 2.6 * flick * l.intensity]); cols.push([1.0, 0.6, 0.2]); }
+      // Point light only: pool on pavement comes from the shader, no halo/cone mesh.
+      lights.push([l.x + 1.3, 4.85, l.z, 3.1 * flick * l.intensity]); cols.push([1.0, 0.6, 0.2]); }
     lights.push([state.hunter.x, 2.6, state.hunter.z, 0.5]); cols.push([0.7, 0.85, 1.0]);
     for (const r of state.city.relays) { lights.push([r.x, 2.8, r.z, r.active ? 2.2 : 1.0]); cols.push(r.active ? [1, 0.4, 0.1] : [1, 0.6, 0.2]); }
     gl.uniform4fv(gl.getUniformLocation(this.prog, 'uLights'), new Float32Array(lights.flat()));

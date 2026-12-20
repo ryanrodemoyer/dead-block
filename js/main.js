@@ -5,7 +5,7 @@ import { UI } from './ui.js';
 const canvas = document.getElementById('gl');
 let game, renderer, audio, ui, errorCount = 0;
 window.addEventListener('error', (e) => { errorCount++; console.error(e.message); });
-const keys = new Set(); const touch = { fwd: false, left: false, right: false }; let dragging = false, lastX = 0, lastY = 0, locked = false;
+const keys = new Set(); const touch = { fwd: false, back: false, left: false, right: false, sprint: false }; let dragging = false, lastX = 0, lastY = 0, locked = false;
 document.querySelectorAll('#touch button').forEach((b) => {
   const act = (down) => { const t = b.dataset.t;
     if (t in touch) touch[t] = down;
@@ -22,8 +22,8 @@ try {
   ui = new UI({ start: () => { audio.unlock(); game.start(); }, restart: () => game.restart(), resume: () => { if (game.state === 'paused') game.state = 'playing'; } });
 } catch (e) { errorCount++; console.error(e); }
 function input() {
-  return { forward: keys.has('KeyW') || keys.has('ArrowUp') || touch.fwd, back: keys.has('KeyS') || keys.has('ArrowDown'),
-    left: keys.has('KeyA') || touch.left, right: keys.has('KeyD') || touch.right, sprint: keys.has('ShiftLeft') || keys.has('ShiftRight'),
+  return { forward: keys.has('KeyW') || keys.has('ArrowUp') || touch.fwd, back: keys.has('KeyS') || keys.has('ArrowDown') || touch.back,
+    left: keys.has('KeyA') || touch.left, right: keys.has('KeyD') || touch.right, sprint: keys.has('ShiftLeft') || keys.has('ShiftRight') || touch.sprint,
     turnLeft: keys.has('ArrowLeft') || keys.has('KeyJ'), turnRight: keys.has('ArrowRight') || keys.has('KeyL') };
 }
 addEventListener('keydown', (e) => {
