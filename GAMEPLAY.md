@@ -8,9 +8,9 @@ The lamps hum. Something tall — **The Auditor** — is auditing the fog, count
 
 ## Objective
 
-1. Activate all **3 radio relays** (west, east and south blocks — follow the compass, the amber beacon, and what survivors tell you). Each activation is loud: it can draw The Auditor.
+1. **Hold-to-tune all 3 radio relays** for **5 seconds** (press **E** to start, keep standing near the relay; progress decays if you step away, and tuning noise ramps up as you get closer to finishing). Follow the compass **amber pips** — one per unactivated relay — plus the amber beacon and survivor clues. Completing a relay plays a radio broadcast line and spikes noise: it can draw The Auditor.
 2. With all 3 relays live, the **north extraction gate** (North Overpass / Subway Gate, at the top edge of the map) unlocks.
-3. Reach the gate and press **E** to escape. If The Auditor catches you while stalking or hunting, you are **CAUGHT** — press **R** or PLAY AGAIN to restart.
+3. Reach the gate (a **pale-green GATE pip** appears on the compass once unlocked) and press **E** to escape. If The Auditor catches you while stalking or hunting, you are **CAUGHT** — press **R** or PLAY AGAIN to restart.
 
 ## Controls
 
@@ -25,6 +25,8 @@ The lamps hum. Something tall — **The Auditor** — is auditing the fog, count
 | Crouch (slow, quiet, stealthy) | **C** |
 | Flashlight (sees farther, but you are seen farther) | **F** |
 | Interact — talk, activate relay, extract | **E** |
+| Hold your breath (quieter, harder to spot) | **Space** (hold) |
+| Throw decoy bottle | **G** |
 | Pause / resume | **Esc** |
 | Restart after CAUGHT / ESCAPED | **R** |
 
@@ -50,6 +52,20 @@ Two touch clusters, both always inside the screen: **left cluster** (2×2) for m
 | **SEARCH** | Lost you; sweeping your last known position. | Stay hidden and still until it gives up and returns to PATROL. |
 
 Your **BPM** (bottom-left) climbs from ~62 as dread rises with proximity and Hunter state — a rising heartbeat and deepening vignette warn you before the fog does.
+
+## Hold Your Breath & Decoy Bottles
+
+- **Hold breath (Space):** while held, your noise drops sharply and The Auditor's detection range shrinks (further if you are also crouched/hidden). The **BREATH** meter appears under the BPM panel — pale blue-white while holding, and a deepened tunnel-vision vignette. Your lungs last ~3.3s: empty them and you **gasp** involuntarily — a loud noise spike that can draw The Auditor. Breath only recovers once you release, and the gasp lock clears at ~35% breath.
+- **Decoy bottles (G):** throw a bottle forward; it arcs and shatters, pulling The Auditor to investigate the impact point. Watch the **Bottles** counter near Relays. Talk to a survivor (E) once per run to be given **+1 bottle**.
+
+## Compass Pips & Lamp Blackouts
+
+- The compass strip shows your bearing plus **amber pips** positioned by relative bearing for each unactivated relay, and a pale-green **GATE** pip when extraction unlocks. A **red glitching border** means The Auditor is near or has line of sight.
+- **Streetlamps black out around The Auditor:** lamps within ~22 m stutter, dim and drop out as it passes, and the whole city's flicker worsens as relays wake — a visual warning that danger is rolling down the block.
+
+## The Audit Report
+
+On **CAUGHT** or **ESCAPED**, the end card shows an **AUDIT REPORT**: time survived, closest call, relays woken, breath holds, gasps and bottles thrown — plus your best escape time, saved locally (**★ NEW BEST** when you beat it).
 
 ## NPC Survivors
 

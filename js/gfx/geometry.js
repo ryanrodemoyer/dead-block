@@ -138,3 +138,18 @@ export function particleGeometry(count = 420) {
   for (let i = 0; i < count; i++) { pos.push((Math.random() - 0.5) * 250, Math.random() * 12 + 0.3, (Math.random() - 0.5) * 250); seed.push(Math.random()); }
   return { pos, seed };
 }
+// Thrown decoy bottle: realistic small dark-amber glass bottle (~0.25x the old size,
+// type 7 so the muted tint is actually lit/capped instead of neon-emissive type 6).
+export function bottleGeometry() {
+  const g = createGeo();
+  addBox(g, 0, 0.045, 0, 0.045, 0.08, 0.045, [0.42, 0.27, 0.1], 7);
+  addBox(g, 0, 0.11, 0, 0.02, 0.055, 0.02, [0.52, 0.36, 0.13], 7);
+  return g;
+}
+// Pale shatter flash: flat emissive shards marker (type 5).
+export function shatterGeometry() {
+  const g = createGeo();
+  addBox(g, 0, 0.25, 0, 0.9, 0.12, 0.9, [0.9, 0.95, 0.85], 5);
+  addBox(g, 0, 0.5, 0, 0.4, 0.35, 0.4, [0.9, 0.95, 0.85], 5);
+  return g;
+}

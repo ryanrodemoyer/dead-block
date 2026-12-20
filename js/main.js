@@ -57,7 +57,7 @@ function loop(now) {
   const p = game.player;
   const eyeY = (p.crouch ? 1.1 : 1.65) + (p.moving ? Math.sin(now * 0.011) * 0.035 : Math.sin(now * 0.0012) * 0.012);
   try { renderer.render(game, now / 1000, [p.x, eyeY, p.z]); } catch (e) { errorCount++; }
-  audio?.update(p, dt, now / 1000);
+  audio?.update(game, dt, now / 1000);
   ui?.update(game);
 }
 if (game) requestAnimationFrame(loop);

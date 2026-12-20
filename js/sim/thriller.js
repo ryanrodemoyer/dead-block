@@ -31,7 +31,7 @@ export function updateTuning(g, dt, wantTune) {
   const relay = wantTune ? g.nearestUnactivatedRelay(3.4) : null;
   if (relay) {
     relay.progress = clamp((relay.progress || 0) + 0.20 * dt, 0, 1);
-    g.tuning = { relayId: relay.id, progress: relay.progress, active: false };
+    g.tuning = { relayId: relay.id, progress: relay.progress, active: true };
     g.tuneLevel = clamp(g.tuneLevel + (1 - g.tuneLevel) * (1 - Math.exp(-3 * dt)), 0, 1); // smooth ramp toward 1.0
     p.noise = Math.max(p.noise, g.tuneLevel);
     if (relay.progress >= 1) g.completeRelay(relay);

@@ -67,9 +67,11 @@ async function main() {
   const npc = lm.npcs[0];
   await cdp.eval(`__DEAD_BLOCK__.setPlayerPose(${npc.x + 1.3}, ${npc.z + 1.3}, -Math.PI/4, 0); __DEAD_BLOCK__.interact();`);
   await sleep(350); await cdp.shot(join(OUT, '03-npc.png'));
-  // 04 Hunter: HUNT down the avenue, facing player
-  await cdp.eval(`__DEAD_BLOCK__.setFlashlight(true); __DEAD_BLOCK__.setPlayerPose(0, 84, 0, 0); __DEAD_BLOCK__.setHunterState('HUNT', 0, 70); __DEAD_BLOCK__.stepSim(0.1, 2);`);
-  await sleep(350); await cdp.shot(join(OUT, '04-hunter.png'));
+  // 04 Hunter: HUNT down the avenue + hold breath, camera aimed straight at him.
+  // Throw the decoy off-axis (yaw +0.5) BEFORE the shot and let it fly clear (0.6s flight)
+  // so no bottle sits between the camera and the Hunter's face/chest; restore yaw 0.
+  await cdp.eval(`__DEAD_BLOCK__.setFlashlight(true); __DEAD_BLOCK__.setPlayerPose(0, 84, 0, 0); __DEAD_BLOCK__.setHunterState('HUNT', 0, 70); __DEAD_BLOCK__.stepSim(0.1, 2, {holdBreath:true}); __DEAD_BLOCK__.setPlayerPose(0, 84, 0.5, 0); __DEAD_BLOCK__.throwDecoy(); __DEAD_BLOCK__.setPlayerPose(0, 84, 0, 0); __DEAD_BLOCK__.stepSim(0.1, 9, {holdBreath:true});`);
+  await sleep(180); await cdp.shot(join(OUT, '04-hunter.png'));
   // Video: 16 continuous first-person frames turning/moving north
   const framesDir = join(OUT, 'frames'); mkdirSync(framesDir, { recursive: true });
   for (let i = 0; i < 16; i++) {

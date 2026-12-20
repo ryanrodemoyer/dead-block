@@ -1,6 +1,6 @@
 // Raw WebGL2 renderer: static city + instanced-model characters + ash particles.
 import { WORLD_VS, WORLD_FS, PARTICLE_VS, PARTICLE_FS } from './shaders.js';
-import { groundGeometry, cityGeometry, hunterGeometry, npcGeometry, particleGeometry } from './geometry.js';
+import { groundGeometry, cityGeometry, hunterGeometry, npcGeometry, particleGeometry, bottleGeometry, shatterGeometry } from './geometry.js';
 const I = () => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 function persp(fov, a, n, f) {
   const t = 1 / Math.tan(fov / 2), m = new Float32Array(16);
@@ -52,6 +52,8 @@ export class Renderer {
     this.groundBuf = this.upload(groundGeometry(city));
     this.cityBuf = this.upload(cityGeometry(city));
     this.hunterBuf = this.upload(hunterGeometry());
+    this.bottleBuf = this.upload(bottleGeometry());
+    this.shatterBuf = this.upload(shatterGeometry());
     this.npcBufs = new Map();
     const coats = [[0.35, 0.25, 0.15], [0.2, 0.3, 0.22], [0.3, 0.22, 0.35], [0.4, 0.32, 0.2], [0.22, 0.25, 0.35]];
     const skins = [[0.48, 0.38, 0.3], [0.42, 0.33, 0.26], [0.55, 0.44, 0.35], [0.38, 0.3, 0.24], [0.5, 0.4, 0.32]];
@@ -92,9 +94,13 @@ export class Renderer {
     // Nearest lamps + hunter glow + relay beacons as dynamic point lights.
     const lights = [], cols = [];
     const sorted = [...state.city.lamps].map((l) => ({ ...l, d: Math.hypot(l.x - eye[0], l.z - eye[2]) })).sort((a, b) => a.d - b.d).slice(0, 4);
-    for (const l of sorted) { const flick = 0.75 + 0.25 * Math.sin(time * 9 + l.phase) * Math.sin(time * 3.7 + l.phase * 2);
-      // Point light only: pool on pavement comes from the shader, no halo/cone mesh.
-      lights.push([l.x + 1.3, 4.85, l.z, 3.1 * flick * l.intensity]); cols.push([1.0, 0.6, 0.2]); }
+    for (const l of sorted) {
+      // City-wide flicker grows with phase; lamps within 22m of the Auditor stutter/dim/drop out.
+      const amp = 0.25 + (state.phase || 0) * 0.08, flick = 0.75 + amp * Math.sin(time * (9 + state.phase * 0.7) + l.phase) * Math.sin(time * 3.7 + l.phase * 2);
+      let inten = 3.1 * flick * l.intensity;
+      const dh = Math.hypot(l.x - state.hunter.x, l.z - state.hunter.z);
+      if (dh < 22) { const stutter = Math.sin(time * 17 + l.phase * 13) * Math.sin(time * 5.3 + l.phase); inten = stutter > 0.35 ? 0.12 : inten * (0.15 + 0.35 * Math.abs(stutter)); }
+      lights.push([l.x + 1.3, 4.85, l.z, inten]); cols.push([1.0, 0.6, 0.2]); }
     lights.push([state.hunter.x, 2.6, state.hunter.z, 0.5]); cols.push([0.7, 0.85, 1.0]);
     for (const r of state.city.relays) { lights.push([r.x, 2.8, r.z, r.active ? 2.2 : 1.0]); cols.push(r.active ? [1, 0.4, 0.1] : [1, 0.6, 0.2]); }
     gl.uniform4fv(gl.getUniformLocation(this.prog, 'uLights'), new Float32Array(lights.flat()));
@@ -103,6 +109,10 @@ export class Renderer {
     this.draw(this.groundBuf, I()); this.draw(this.cityBuf, I());
     for (const npc of state.npcs) { const buf = this.npcBufs.get(npc.id); if (buf) this.draw(buf, modelMat(npc.x, npc.z, npc.id.length, 0, Math.sin(time * 1.6 + npc.x) * 0.015)); }
     this.draw(this.hunterBuf, modelMat(state.hunter.x, state.hunter.z, state.hunter.yaw, 0, Math.sin(time * 1.1) * 0.01));
+    // Flying decoy bottles: small amber glints arcing (parabola over their 0.6s flight).
+    for (const b of state.bottles || []) { const el = Math.max(0, 0.6 - b.timer), h = 1.0 + 3.4 * el - 4.4 * el * el; this.draw(this.bottleBuf, modelMat(b.x, b.z, Math.atan2(b.dx, -b.dz), 0, Math.max(0.3, h))); }
+    // Brief pulsing pale flash where a bottle just shattered.
+    if (state.lastShatter && Math.sin(time * 18 + state.lastShatter.timer * 10) > -0.2) this.draw(this.shatterBuf, modelMat(state.lastShatter.x, state.lastShatter.z, 0, 0, 0));
     // Ash particles
     gl.useProgram(this.pProg);
     gl.uniformMatrix4fv(gl.getUniformLocation(this.pProg, 'uProj'), false, proj);

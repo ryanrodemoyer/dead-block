@@ -6,17 +6,21 @@
 <canvas id="gl"></canvas>
 <div id="vignette"></div>
 <div id="hud">
-  <div id="compass">N · 0°</div>
-  <div id="stats"><div id="bpm">62 BPM</div><div id="staminaBar"><div id="staminaFill"></div></div><div id="noiseTag">SILENT</div></div>
+  <div id="compass"><span id="compassLabel">N · 0°</span><span id="compassPips"></span></div>
+  <div id="radioBanner" style="visibility:hidden"></div>
+  <div id="stats"><div id="bpm">62 BPM</div><div id="staminaBar"><div id="staminaFill"></div></div><div id="noiseTag">SILENT</div><div id="breathBar" style="display:none"><span id="breathLabel">BREATH</span><div id="breathTrack"><div id="breathFill"></div></div></div></div>
   <div id="objective">Relays 0/3</div>
-  <div id="hint">WASD move · Arrows/J,L turn · Shift sprint · C crouch · F flashlight · E interact</div>
+  <div id="bottles">Bottles 3</div>
+  <div id="tuning" style="visibility:hidden"><span>TUNING RELAY… <b id="tuningPct">0%</b></span><div id="tuningTrack"><div id="tuningFill"></div></div></div>
+  <div id="hint">WASD move · J/L turn · Shift run · C crouch · F light · E use · Space breath · G bottle</div>
+  <div id="touchHint">Drag to look · E interact · ⚡ sprint · Space hold breath / G decoy on desktop</div>
   <div id="prompt"></div>
   <div id="message"></div>
   <div id="dialogue"><span id="speaker"></span><span id="line"></span></div>
   <div id="touch"><div class="tpad"><button data-t="left">◀</button><button data-t="fwd">▲</button><button data-t="back">▼</button><button data-t="right">▶</button></div><div class="tact"><button data-t="interact">E</button><button data-t="crouch">C</button><button data-t="flash">F</button><button data-t="sprint">⚡</button></div></div>
 </div>
 <div id="title" class="overlay"><h1>DEAD BLOCK</h1><p>The lamps hum. Something tall is auditing the fog. Wake the three relays and reach the north gate.</p><button id="startBtn">ENTER DISTRICT</button></div>
-<div id="end" class="overlay" style="display:none"><h1 id="endTitle"></h1><p id="endText"></p><button id="againBtn">PLAY AGAIN</button></div>
+<div id="end" class="overlay" style="display:none"><h1 id="endTitle"></h1><p id="endText"></p><pre id="audit"></pre><button id="againBtn">PLAY AGAIN</button></div>
 <div id="pause" class="overlay" style="display:none"><h1>PAUSED</h1><p>Press Esc to resume.</p><button id="resumeBtn">RESUME</button></div>
 <script type="module" src="js/main.js"></script>
 </body></html>

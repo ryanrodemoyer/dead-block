@@ -1,36 +1,87 @@
 // HUD / overlays binding. Pure DOM, no game logic.
+import { compassData } from './sim/thriller.js';
 const $ = (id) => document.getElementById(id);
+const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 export class UI {
   constructor(hooks) {
-    this.hooks = hooks;
+    this.hooks = hooks; this._radioKey = null; this._radioAt = 0; this._endKey = null; this._auditHtml = '';
     $('startBtn').addEventListener('click', () => hooks.start());
     $('againBtn').addEventListener('click', () => hooks.restart());
     $('resumeBtn')?.addEventListener('click', () => hooks.resume());
-    this.els = { bpm: $('bpm'), stamina: $('staminaFill'), noise: $('noiseTag'), objective: $('objective'),
+    this.els = { hud: $('hud'), bpm: $('bpm'), stamina: $('staminaFill'), noise: $('noiseTag'), objective: $('objective'), bottles: $('bottles'),
       prompt: $('prompt'), dialogue: $('dialogue'), speaker: $('speaker'), line: $('line'), message: $('message'),
-      compass: $('compass'), vignette: $('vignette'), title: $('title'), end: $('end'), endTitle: $('endTitle'),
-      endText: $('endText'), pause: $('pause') };
+      compass: $('compass'), compassLabel: $('compassLabel'), pips: $('compassPips'), vignette: $('vignette'), title: $('title'),
+      end: $('end'), endTitle: $('endTitle'), endText: $('endText'), pause: $('pause'), tuning: $('tuning'),
+      tuningFill: $('tuningFill'), tuningPct: $('tuningPct'), breathBar: $('breathBar'), breathFill: $('breathFill'),
+      breathLabel: $('breathLabel'), radio: $('radioBanner'), audit: $('audit') };
+  }
+  audit(game) {
+    const s = game.stats, end = game.state === 'captured' ? 'CAUGHT' : 'ESCAPED';
+    const key = `${end}:${Math.round(s.timeSurvived * 100)}`;
+    if (this._endKey === key) return this._auditHtml;
+    this._endKey = key;
+    let best = null, isNew = false;
+    try {
+      const raw = localStorage.getItem('dead_block_best_sec');
+      if (game.state === 'escaped') {
+        if (raw === null || s.timeSurvived < Number(raw)) { localStorage.setItem('dead_block_best_sec', String(s.timeSurvived)); best = s.timeSurvived; isNew = true; }
+        else best = Number(raw);
+      } else if (raw !== null) best = Number(raw);
+    } catch {}
+    const rows = [
+      ['Time survived', fmt(s.timeSurvived)], ['Closest call', s.closestCall > 900 ? '—' : `${s.closestCall.toFixed(1)} m`],
+      ['Relays woken', `${s.relaysActivated}/3`], ['Breath holds', String(s.breathHolds)], ['Gasps', String(s.gasps)],
+      ['Bottles thrown', String(s.decoysThrown)],
+      ['Best escape', isNew ? `★ NEW BEST — ${fmt(best)}` : best === null ? '—' : fmt(best)],
+    ];
+    this._auditHtml = '— AUDIT REPORT —\n' + rows.map(([k, v]) => `${k.padEnd(15)} ${v}`).join('\n');
+    return this._auditHtml;
   }
   update(game) {
-    const p = game.player, e = this.els;
+    const p = game.player, e = this.els, playing = game.state === 'playing', ended = !playing && (game.state === 'captured' || game.state === 'escaped');
+    if (!playing) this._radioKey = null;
     e.bpm.textContent = `${p.bpm} BPM`;
     e.stamina.style.width = `${p.stamina}%`;
     e.noise.textContent = p.hidden ? 'HIDDEN' : p.noise > 0.8 ? 'LOUD' : p.noise > 0.3 ? 'QUIET' : 'SILENT';
     e.noise.classList.toggle('loud', p.noise > 0.8);
     e.objective.textContent = `Relays ${game.city.relays.filter((r) => r.active).length}/3${game.extractionUnlocked ? ' — Gate open' : ''}`;
-    const pr = game.prompt();
+    e.bottles.textContent = `Bottles ${p.decoys}`;
+    const pr = playing ? game.prompt() : null;
     e.prompt.textContent = pr ? pr.label : ''; e.prompt.style.visibility = pr ? 'visible' : 'hidden';
-    if (game.state === 'playing' && game.activeDialogue) { e.dialogue.style.display = 'flex'; e.speaker.textContent = game.activeDialogue.speaker; e.line.textContent = game.activeDialogue.line; }
+    if (playing && game.activeDialogue) { e.dialogue.style.display = 'flex'; e.speaker.textContent = game.activeDialogue.speaker; e.line.textContent = game.activeDialogue.line; }
     else e.dialogue.style.display = 'none';
-    if (game.message) { e.message.textContent = game.message; setTimeout(() => { game.message = ''; e.message.textContent = ''; }, 3500); }
+    if (playing && game.message) { e.message.textContent = game.message; setTimeout(() => { game.message = ''; e.message.textContent = ''; }, 3500); }
+    else if (ended) e.message.textContent = '';
     const deg = Math.round(((p.yaw * 180 / Math.PI) % 360 + 360) % 360);
-    const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-    e.compass.textContent = `${dirs[Math.round(deg / 45) % 8]} · ${deg}°`;
-    e.vignette.style.opacity = String(0.25 + p.dread * 0.65);
+    e.compassLabel.textContent = `${['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(deg / 45) % 8]} · ${deg}°`;
+    const c = compassData(game);
+    e.compass.classList.toggle('danger', !!c.hunterNear);
+    let pipHtml = '';
+    for (const r of c.relays) if (!r.active) pipHtml += `<i class="pip" style="left:${50 + r.bearingDeg / 3.6}%" title="Relay ${r.id}"></i>`;
+    if (c.extraction.unlocked) pipHtml += `<i class="pip gate" style="left:${50 + c.extraction.bearingDeg / 3.6}%">GATE</i>`;
+    e.pips.innerHTML = pipHtml;
+    // Tuning ring/bar (center screen).
+    const tun = game.tuning;
+    if (playing && tun?.active) { e.tuning.style.visibility = 'visible'; e.tuningFill.style.width = `${Math.round(tun.progress * 100)}%`; e.tuningPct.textContent = `${Math.round(tun.progress * 100)}%`; e.tuning.classList.toggle('hot', (game.tuneLevel || 0) > 0.6); }
+    else e.tuning.style.visibility = 'hidden';
+    // Breath meter under BPM/stamina.
+    const showBreath = playing && (p.holdingBreath || p.breath < 99 || p.breathExhausted);
+    e.breathBar.style.display = showBreath ? 'block' : 'none';
+    if (showBreath) { e.breathFill.style.width = `${Math.round(p.breath)}%`; e.breathLabel.textContent = p.breathExhausted ? 'GASP!' : p.holdingBreath ? 'BREATH · HOLDING' : 'BREATH'; e.breathBar.classList.toggle('holding', p.holdingBreath && !p.breathExhausted); e.breathBar.classList.toggle('exhausted', p.breathExhausted); }
+    // Radio transcript banner.
+    if (playing && game.radioTranscript && this._radioKey !== game.radioTranscript) { this._radioKey = game.radioTranscript; this._radioAt = Date.now(); }
+    const showRadio = playing && this._radioKey && Date.now() - this._radioAt <= 6000;
+    e.radio.textContent = showRadio ? `📻 ${this._radioKey}` : ''; e.radio.style.visibility = showRadio ? 'visible' : 'hidden';
+    // Title screen: pure DEAD BLOCK typography over the foggy avenue — hide all gameplay HUD.
+    e.hud.style.display = game.state === 'title' ? 'none' : '';
+    e.vignette.style.opacity = String(Math.min(1, 0.25 + p.dread * 0.65 + (p.holdingBreath ? 0.18 : 0)));
     e.title.style.display = game.state === 'title' ? 'flex' : 'none';
-    e.end.style.display = (game.state === 'captured' || game.state === 'escaped') ? 'flex' : 'none';
-    if (game.state === 'captured') { e.endTitle.textContent = 'CAUGHT'; e.endText.textContent = 'The Auditor writes your name in the ledger. The fog keeps the rest.'; }
-    if (game.state === 'escaped') { e.endTitle.textContent = 'ESCAPED'; e.endText.textContent = 'The north gate sighs open. Behind you, the lamps go quiet — one by one.'; }
+    e.end.style.display = ended ? 'flex' : 'none';
+    if (ended) {
+      e.endTitle.textContent = game.state === 'captured' ? 'CAUGHT' : 'ESCAPED';
+      e.endText.textContent = game.state === 'captured' ? 'The Auditor writes your name in the ledger. The fog keeps the rest.' : 'The north gate sighs open. Behind you, the lamps go quiet — one by one.';
+      e.audit.textContent = this.audit(game);
+    }
     e.pause.style.display = game.state === 'paused' ? 'flex' : 'none';
   }
 }
