@@ -96,3 +96,41 @@ A 3D open-world post-apocalyptic downtown exploration game and slow-burn psychol
   - `gameplay.mp4` (smooth continuous first-person exploration/stalking frames encoded with `ffmpeg`)
   - `metrics.json` (telemetry, consoleErrors, errorCount, api flag, canvas info, screenshots, video, pass flag)
   - Use headless Chrome WebGL flags: `--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader` so WebGL2 renders reliably in software mode.
+
+
+---
+
+## 10. v2 Thriller Hook Addendum ("The Spice Pass" — `gen-5+`)
+
+**Pitch:** *Zero-combat downtown stealth thriller where waking each radio relay forces a tense 5-second live signal hold while it screams into the fog, you throw scarce glass bottles (`G`) to lure a 9-foot stalking silhouette down side alleys, the streetlamps flicker out as it closes in, and holding your breath (`Space`) lets it walk inches past you — unless your lungs give out and you gasp.*
+
+### New Interlocking Mechanics
+1. **Hold-to-Tune Relays (`E` held or toggled nearby):**
+   - Each relay requires **`5.0s`** of tuning within `3.4m` (`relay.progress` from `0` to `1`).
+   - While tuning, noise escalates smoothly toward `1.0`, pulling The Auditor closer.
+   - Stepping away or pausing tuning causes slow decay (`-0.08/s`) so players face real risk/reward decisions: finish the last 20% or abort and hide.
+   - Completing a relay emits a loud radio ping, advances `phase` (`0→1→2→3`), and triggers a brief eerie radio broadcast transcript.
+2. **Hold Your Breath (`Space`):**
+   - Dedicated `breath` meter (`100 → 0`, drains `-30/s` when holding, recovers `+22/s` when released).
+   - While holding breath: `noise` drops sharply (`×0.15`), detection range shrinks (`×0.45` when crouched/hidden), audio muffles (Web Audio low-pass filter sweep), and heartbeat pulses louder.
+   - **Risk:** If `breath` hits `0` while held, the player lets out an **involuntary GASP** (`breathExhausted` hysteresis until `breath >= 35`, `noiseSpike = 1.4`, increments `stats.gasps`).
+3. **Throwable Decoy Bottles (`G`):**
+   - Player starts with **`3`** glass bottles (`player.decoys`).
+   - Pressing `G` launches a bottle forward along the look direction; after a short flight (`~0.6s`), it **shatters** at the landing point, creating a **localized noise lure** (`hunter.investigateAt(x, z)`) that pulls The Auditor away from the player or relay.
+   - Each NPC survivor can **refill `+1` bottle** (once per survivor) on interaction, giving survivors real tactical value.
+4. **Live Compass Pips & Dread Glitch:**
+   - Top compass bar displays subtle bearing pips for **remaining unactivated relays** (amber), the **extraction gate** when unlocked (pale green), and **static jitter/red pulse** when The Auditor is within `18m` or has LOS.
+5. **Dynamic Streetlamp Blackouts & Escalating Phases:**
+   - Streetlamps near The Auditor (distance `< 22m`) **stutter, dim, and flicker out** as it approaches, visually telegraphing danger through the fog.
+   - Each activated relay escalates `phase` (`0→3`), slightly raising Hunter alertness and patrol/stalk speed so the final run to the north gate feels genuinely desperate.
+6. **Audit Report Ending Card (Replayability & Shareable Challenge):**
+   - Track run stats: `timeSurvived`, `closestCall` (min Hunter distance in meters during active play), `breathHolds`, `gasps`, `decoysThrown`, `relaysActivated`.
+   - Persist `bestEscapeSec` in `localStorage` and render a terse **AUDIT REPORT** on `CAUGHT` and `ESCAPED` screens.
+
+### Updated Observability Contract (`window.__DEAD_BLOCK__`)
+- Add to `getTelemetry()` / `getSnapshot()`:
+  - `player.breath`, `player.holdingBreath`, `player.breathExhausted`, `player.decoys`
+  - `tuning`: `{ relayId, progress, active }`
+  - `phase`, `stats`, `radioTranscript`
+  - `compass`: `{ relays: [{ id, bearingDeg, dist, active }], extraction: { bearingDeg, dist, unlocked } }`
+- Add deterministic test controls: `throwDecoy()`, `setHoldBreath(bool)`, `setTuning(bool)`.
