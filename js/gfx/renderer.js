@@ -1,0 +1,114 @@
+// Raw WebGL2 renderer: static city + instanced-model characters + ash particles.
+import { WORLD_VS, WORLD_FS, PARTICLE_VS, PARTICLE_FS } from './shaders.js';
+import { groundGeometry, cityGeometry, characterGeometry, particleGeometry } from './geometry.js';
+const I = () => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+function persp(fov, a, n, f) {
+  const t = 1 / Math.tan(fov / 2), m = new Float32Array(16);
+  m[0] = t / a; m[5] = t; m[10] = (f + n) / (n - f); m[11] = -1; m[14] = 2 * f * n / (n - f);
+  return m;
+}
+function viewMat(pos, yaw, pitch) {
+  const d = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
+  const r = [Math.cos(yaw), 0, Math.sin(yaw)];
+  const u = [r[1] * d[2] - r[2] * d[1], r[2] * d[0] - r[0] * d[2], r[0] * d[1] - r[1] * d[0]];
+  const m = new Float32Array(16);
+  const rows = [r, u, d.map((v) => -v)]; // view space: camera looks down -z, so third row is -forward
+  for (let col = 0; col < 3; col++) for (let row = 0; row < 3; row++) m[col * 4 + row] = rows[row][col];
+  m[12] = -(r[0] * pos[0] + r[1] * pos[1] + r[2] * pos[2]);
+  m[13] = -(u[0] * pos[0] + u[1] * pos[1] + u[2] * pos[2]);
+  m[14] = d[0] * pos[0] + d[1] * pos[1] + d[2] * pos[2];
+  m[15] = 1; return m;
+}
+function modelMat(x, z, yaw, bob = 0, breathe = 0) {
+  const c = Math.cos(yaw), s = Math.sin(yaw), m = I();
+  m[0] = c; m[2] = -s; m[8] = s; m[10] = c; m[12] = x; m[13] = bob + breathe; m[14] = z;
+  return m;
+}
+export class Renderer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.gl = canvas.getContext('webgl2', { antialias: true, preserveDrawingBuffer: true });
+    if (!this.gl) throw new Error('WebGL2 unavailable');
+    this.gl.enable(this.gl.DEPTH_TEST);
+    this.prog = this.makeProg(WORLD_VS, WORLD_FS);
+    this.pProg = this.makeProg(PARTICLE_VS, PARTICLE_FS);
+    this.buffers = [];
+  }
+  makeProg(vs, fs) {
+    const gl = this.gl, mk = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
+    const p = gl.createProgram(); gl.attachShader(p, mk(gl.VERTEX_SHADER, vs)); gl.attachShader(p, mk(gl.FRAGMENT_SHADER, fs));
+    gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    return p;
+  }
+  upload(geo) {
+    const gl = this.gl, mk = (data, type) => { const b = gl.createBuffer(); gl.bindBuffer(type, b); gl.bufferData(type, data, gl.STATIC_DRAW); return b; };
+    const b = { pos: mk(new Float32Array(geo.pos), gl.ARRAY_BUFFER), norm: mk(new Float32Array(geo.norm), gl.ARRAY_BUFFER),
+      col: mk(new Float32Array(geo.col), gl.ARRAY_BUFFER), type: mk(new Float32Array(geo.type), gl.ARRAY_BUFFER),
+      idx: mk(new Uint32Array(geo.idx), gl.ELEMENT_ARRAY_BUFFER), count: geo.idx.length };
+    this.buffers.push(b); return b;
+  }
+  build(city) {
+    this.groundBuf = this.upload(groundGeometry(city));
+    this.cityBuf = this.upload(cityGeometry(city));
+    this.hunterBuf = this.upload(characterGeometry({ tall: true, coat: [0.04, 0.04, 0.05] }));
+    this.npcBufs = new Map();
+    const coats = [[0.35, 0.25, 0.15], [0.2, 0.3, 0.22], [0.3, 0.22, 0.35], [0.4, 0.32, 0.2], [0.22, 0.25, 0.35]];
+    city.npcs.forEach((n, i) => this.npcBufs.set(n.id, this.upload(characterGeometry({ tall: false, coat: coats[i % coats.length] }))));
+    const pg = particleGeometry(420);
+    const mk = (data, type) => { const b = this.gl.createBuffer(); this.gl.bindBuffer(type, b); this.gl.bufferData(type, data, this.gl.STATIC_DRAW); return b; };
+    this.part = { pos: mk(new Float32Array(pg.pos), this.gl.ARRAY_BUFFER), seed: mk(new Float32Array(pg.seed), this.gl.ARRAY_BUFFER), count: pg.pos.length / 3 };
+  }
+  bindWorld(buf) {
+    const gl = this.gl;
+    const attrs = [[0, this.groundBuf, 'pos', 3], [1, buf, 'norm', 3]];
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf.pos); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf.norm); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf.col); gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf.type); gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 1, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buf.idx);
+    return buf.count;
+  }
+  draw(buf, model) {
+    const gl = this.gl; this.bindWorld(buf);
+    gl.uniformMatrix4fv(gl.getUniformLocation(this.prog, 'uModel'), false, model);
+    gl.drawElements(gl.TRIANGLES, buf.count, gl.UNSIGNED_INT, 0);
+  }
+  render(state, time, eye) {
+    const gl = this.gl, { width: w, height: h } = this.canvas;
+    gl.viewport(0, 0, w, h); gl.clearColor(0.36, 0.28, 0.2, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.useProgram(this.prog);
+    const proj = persp(1.15, w / Math.max(h, 1), 0.1, 600);
+    gl.uniformMatrix4fv(gl.getUniformLocation(this.prog, 'uProj'), false, proj);
+    gl.uniformMatrix4fv(gl.getUniformLocation(this.prog, 'uView'), false, viewMat(eye, state.player.yaw, state.player.pitch));
+    gl.uniform1f(gl.getUniformLocation(this.prog, 'uTime'), time);
+    gl.uniform3f(gl.getUniformLocation(this.prog, 'uCam'), eye[0], eye[1], eye[2]);
+    gl.uniform1f(gl.getUniformLocation(this.prog, 'uDread'), state.player.dread || 0);
+    const flash = state.player.flashlight ? 1 : 0;
+    gl.uniform1f(gl.getUniformLocation(this.prog, 'uFlashOn'), flash);
+    gl.uniform3f(gl.getUniformLocation(this.prog, 'uFlashPos'), eye[0], eye[1] - 0.15, eye[2]);
+    gl.uniform3f(gl.getUniformLocation(this.prog, 'uFlashDir'), Math.sin(state.player.yaw) * Math.cos(state.player.pitch), Math.sin(state.player.pitch), -Math.cos(state.player.yaw) * Math.cos(state.player.pitch));
+    // Nearest lamps + hunter glow + relay beacons as dynamic point lights.
+    const lights = [], cols = [];
+    const sorted = [...state.city.lamps].map((l) => ({ ...l, d: Math.hypot(l.x - eye[0], l.z - eye[2]) })).sort((a, b) => a.d - b.d).slice(0, 4);
+    for (const l of sorted) { const flick = 0.75 + 0.25 * Math.sin(time * 9 + l.phase) * Math.sin(time * 3.7 + l.phase * 2);
+      lights.push([l.x, 4.9, l.z, 2.6 * flick * l.intensity]); cols.push([1.0, 0.6, 0.2]); }
+    lights.push([state.hunter.x, 1.6, state.hunter.z, 1.4]); cols.push([0.7, 0.85, 1.0]);
+    for (const r of state.city.relays) { lights.push([r.x, 2.8, r.z, r.active ? 2.2 : 1.0]); cols.push(r.active ? [1, 0.4, 0.1] : [1, 0.6, 0.2]); }
+    gl.uniform4fv(gl.getUniformLocation(this.prog, 'uLights'), new Float32Array(lights.flat()));
+    gl.uniform3fv(gl.getUniformLocation(this.prog, 'uLightCol'), new Float32Array(cols.flat()));
+    gl.uniform1i(gl.getUniformLocation(this.prog, 'uLightCount'), lights.length);
+    this.draw(this.groundBuf, I()); this.draw(this.cityBuf, I());
+    for (const npc of state.npcs) { const buf = this.npcBufs.get(npc.id); if (buf) this.draw(buf, modelMat(npc.x, npc.z, npc.id.length, 0, Math.sin(time * 1.6 + npc.x) * 0.015)); }
+    this.draw(this.hunterBuf, modelMat(state.hunter.x, state.hunter.z, state.hunter.yaw, 0, Math.sin(time * 1.1) * 0.01));
+    // Ash particles
+    gl.useProgram(this.pProg);
+    gl.uniformMatrix4fv(gl.getUniformLocation(this.pProg, 'uProj'), false, proj);
+    gl.uniformMatrix4fv(gl.getUniformLocation(this.pProg, 'uView'), false, viewMat(eye, state.player.yaw, state.player.pitch));
+    gl.uniform1f(gl.getUniformLocation(this.pProg, 'uTime'), time);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.part.pos); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.part.seed); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 0, 0);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.drawArrays(gl.POINTS, 0, this.part.count); gl.disable(gl.BLEND);
+  }
+}

@@ -1,0 +1,99 @@
+// Headless Chrome CDP inspection: screenshots, gameplay video, metrics.json.
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, writeFileSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { get as httpGet } from 'node:http';
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const OUT = join(ROOT, 'artifacts', 'latest');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const PORT = 4190, DBG = 9223;
+let server, chrome, ws, seq = 0; const pending = new Map(); const consoleErrors = [];
+async function waitFor(fn, label, timeout = 20000) {
+  const end = Date.now() + timeout;
+  while (Date.now() < end) { try { const v = await fn(); if (v) return v; } catch {} await sleep(250); }
+  throw new Error(`timeout waiting for ${label}`);
+}
+function httpGetJson(url) { return new Promise((res, rej) => httpGet(url, (r) => { let d=''; r.on('data',c=>d+=c); r.on('end',()=>{ try{res(JSON.parse(d))}catch(e){rej(e)} }); }).on('error', rej)); }
+async function httpJson(url) { return httpGetJson(url); }
+async function httpOk(url) { return new Promise((res) => httpGet(url, (r) => { r.resume(); res(r.statusCode === 200); }).on('error', () => res(false))); }
+class CDP {
+  constructor(sock) { this.ws = sock; sock.addEventListener('message', (ev) => {
+    const m = JSON.parse(ev.data);
+    if (m.id && pending.has(m.id)) { const { resolve, reject } = pending.get(m.id); pending.delete(m.id); m.error ? reject(new Error(JSON.stringify(m.error))) : resolve(m.result); }
+    if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') consoleErrors.push(m.params.args?.map((a) => a.value || a.description || '').join(' ') || 'console.error');
+    if (m.method === 'Runtime.exceptionThrown') consoleErrors.push(m.params.exceptionDetails?.text || 'exception');
+    if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error' && !m.params.entry.text.includes('favicon')) consoleErrors.push(m.params.entry.text);
+  }); }
+  send(method, params = {}) { return new Promise((resolve, reject) => { const id = ++seq; pending.set(id, { resolve, reject }); this.ws.send(JSON.stringify({ id, method, params })); }); }
+  async eval(expr) {
+    const r = await this.send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
+    return r.result.value;
+  }
+  async shot(path) {
+    const r = await this.send('Page.captureScreenshot', { format: 'png' });
+    writeFileSync(path, Buffer.from(r.data, 'base64'));
+  }
+}
+async function main() {
+  mkdirSync(OUT, { recursive: true });
+  server = spawn(process.execPath, ['server.mjs'], { cwd: ROOT, env: { ...process.env, PORT: String(PORT) }, stdio: 'ignore' });
+  await waitFor(async () => httpOk(`http://127.0.0.1:${PORT}/`), 'server');
+  if (process.platform === 'win32' && await httpOk(`http://127.0.0.1:${DBG}/json/version`)) spawnSync('taskkill', ['/F', '/IM', 'chrome.exe'], { env: { ...process.env, MSYS_NO_PATHCONV: '1' } }), await sleep(1500);
+  const profile = mkdtempSync(join(tmpdir(), 'deadblock-chrome-'));
+  chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${DBG}`, '--remote-debugging-address=127.0.0.1',
+    '--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
+    '--window-size=1280,720', `--user-data-dir=${profile}`, `http://127.0.0.1:${PORT}/`], { stdio: 'ignore' });
+  const targets = await waitFor(async () => { const t = await httpJson(`http://127.0.0.1:${DBG}/json/list`); return t.find((x) => x.type === 'page') || null; }, 'chrome target');
+  ws = new WebSocket(targets.webSocketDebuggerUrl); await new Promise((r) => ws.addEventListener('open', r, { once: true }));
+  const cdp = new CDP(ws);
+  await cdp.send('Page.enable'); await cdp.send('Runtime.enable'); await cdp.send('Log.enable');
+  await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+  await cdp.send('Page.navigate', { url: `http://127.0.0.1:${PORT}/` });
+  await waitFor(async () => cdp.eval('!!window.__DEAD_BLOCK__'), 'API');
+  await sleep(800);
+  await cdp.shot(join(OUT, '01-title.png'));
+  await cdp.eval('__DEAD_BLOCK__.startGame()'); await sleep(400);
+  // 02 street: flashlight down the north avenue
+  await cdp.eval(`__DEAD_BLOCK__.setFlashlight(true); __DEAD_BLOCK__.setPlayerPose(0, 78, 0, 0); __DEAD_BLOCK__.stepSim(0.1, 3);`);
+  await sleep(350); await cdp.shot(join(OUT, '02-street.png'));
+  // 03 NPC: stand beside Marta and talk
+  const lm = await cdp.eval('__DEAD_BLOCK__.getLandmarks()');
+  const npc = lm.npcs[0];
+  await cdp.eval(`__DEAD_BLOCK__.setPlayerPose(${npc.x + 1.3}, ${npc.z + 1.3}, -Math.PI/4, 0); __DEAD_BLOCK__.interact();`);
+  await sleep(350); await cdp.shot(join(OUT, '03-npc.png'));
+  // 04 Hunter: HUNT down the avenue, facing player
+  await cdp.eval(`__DEAD_BLOCK__.setFlashlight(true); __DEAD_BLOCK__.setPlayerPose(0, 84, 0, 0); __DEAD_BLOCK__.setHunterState('HUNT', 0, 70); __DEAD_BLOCK__.stepSim(0.1, 2);`);
+  await sleep(350); await cdp.shot(join(OUT, '04-hunter.png'));
+  // Video: 16 continuous first-person frames turning/moving north
+  const framesDir = join(OUT, 'frames'); mkdirSync(framesDir, { recursive: true });
+  for (let i = 0; i < 16; i++) {
+    await cdp.eval(`__DEAD_BLOCK__.setPlayerPose(0, ${104 - i * 4}, ${Math.sin(i * 0.45) * 0.35}, 0); __DEAD_BLOCK__.stepSim(0.1, 2, {forward:true});`);
+    await sleep(90);
+    await cdp.shot(join(framesDir, `f${String(i).padStart(2, '0')}.png`));
+  }
+  const ff = spawnSync('ffmpeg', ['-y', '-framerate', '8', '-i', join(framesDir, 'f%02d.png'), '-c:v', 'libx264', '-pix_fmt', 'yuv420p', join(OUT, 'gameplay.mp4')], { encoding: 'utf8' });
+  if (ff.status !== 0) console.error('ffmpeg failed', ff.stderr?.slice(-500));
+  // 05 mobile viewport
+  await cdp.send('Emulation.setDeviceMetricsOverride', { width: 430, height: 844, deviceScaleFactor: 2, mobile: true });
+  await cdp.eval('location.reload()'); await waitFor(async () => cdp.eval('!!window.__DEAD_BLOCK__'), 'API mobile');
+  await cdp.eval('__DEAD_BLOCK__.startGame()'); await sleep(500);
+  await cdp.shot(join(OUT, '05-mobile.png'));
+  const telemetry = await cdp.eval('__DEAD_BLOCK__.getTelemetry()');
+  const canvasInfo = await cdp.eval(`(()=>{const c=document.querySelector('canvas'); return {width:c.width,height:c.height,webgl2:!!c.getContext};})()`);
+  const shots = ['01-title.png', '02-street.png', '03-npc.png', '04-hunter.png', '05-mobile.png'].map((f) => ({ file: f, exists: existsSync(join(OUT, f)) }));
+  const video = { file: 'gameplay.mp4', exists: existsSync(join(OUT, 'gameplay.mp4')) };
+  const pass = shots.every((s) => s.exists) && video.exists && consoleErrors.length === 0 && telemetry.errorCount === 0 && !!telemetry;
+  const metrics = { api: true, canvas: canvasInfo, telemetry, consoleErrors, errorCount: telemetry.errorCount, screenshots: shots, video, pass };
+  writeFileSync(join(OUT, 'metrics.json'), JSON.stringify(metrics, null, 2));
+  console.log(JSON.stringify(metrics, null, 2));
+  if (!pass) process.exitCode = 1;
+}
+main().catch((e) => { console.error(e); process.exitCode = 1; })
+  .finally(async () => { try { ws?.close(); } catch {} await sleep(200);
+    if (process.platform === 'win32' && chrome?.pid) { try { spawnSync('taskkill', ['/F', '/T', '/PID', String(chrome.pid)], { env: { ...process.env, MSYS_NO_PATHCONV: '1' } }); } catch {} }
+    else try { chrome?.kill(); } catch {}
+    try { server?.kill(); } catch {} });

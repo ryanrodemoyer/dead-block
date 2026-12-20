@@ -15,4 +15,4 @@ Every generation is evaluated with zero manual edits by Antigravity. A candidate
 ## Ratchet Log
 | Gen | Score | Best | Decision | Summary | Throughput |
 |---|---:|---:|---|---|---|
-| *(pending gen-0)* | — | — | — | Locked spec & rubric before `gen-0`. | — |
+| `gen-0` | **85.0** | **85.0** | **CHAMPION** | 10/10 syntax (14 files, 18–114 ln), 20/20 tests (17/17), 15/15 runtime (0 errors, WebGL2, 20 FPS SwiftShader), 18/20 E2E, 13/15 world, 9/20 Gemini visual gate (4/7 booleans true; dialogue overlaps controls & stays on CAUGHT, glowing road cross-stripes, blocky Hunter/NPC, sparse street detail). Self-fixed view-matrix reflection bug. | 1h11m total wall (no llama-server log file) |
