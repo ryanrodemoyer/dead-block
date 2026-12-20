@@ -26,15 +26,19 @@ void main(){
     float n = noise(vWorld.xz*0.7)*0.30 + noise(vWorld.xz*3.1)*0.18 + noise(vWorld.xz*11.0)*0.10;
     base *= 0.68 + n;
     // Distance to nearest road centreline (pitch 36, roadLines are multiples of 36).
+    // City grid only: roadLines span -108..108. Without this clamp the
+    // round()/36.0 markings repeat forever (144, 180, ...) like train tracks.
+    bool inCity = abs(vWorld.x) <= 113.0 && abs(vWorld.z) <= 113.0;
     float dx = abs(vWorld.x - round(vWorld.x/36.0)*36.0);
     float dz = abs(vWorld.z - round(vWorld.z/36.0)*36.0);
     bool inX = dz < 5.0, inZ = dx < 5.0; // inside an intersection box: suppress dashes
     float dashCol = 0.45;
-    if(inZ && !inX && dz < 0.16 && step(0.5, fract(vWorld.z/4.5)) > 0.5) base = mix(base, vec3(0.42,0.36,0.24), dashCol);
-    else if(inX && !inZ && dx < 0.16 && step(0.5, fract(vWorld.x/4.5)) > 0.5) base = mix(base, vec3(0.42,0.36,0.24), dashCol);
+    if(inCity && inZ && !inX && dz < 0.16 && step(0.5, fract(vWorld.z/4.5)) > 0.5) base = mix(base, vec3(0.42,0.36,0.24), dashCol);
+    else if(inCity && inX && !inZ && dx < 0.16 && step(0.5, fract(vWorld.x/4.5)) > 0.5) base = mix(base, vec3(0.42,0.36,0.24), dashCol);
     // Crosswalk bars: one orientation only, in the ring just inside an intersection.
-    if(inX && inZ && dx > 2.2 && dz < 4.5 && step(0.6, fract(vWorld.z/1.7)) > 0.5) base = mix(base, vec3(0.4,0.38,0.34), 0.4);
-    else if(inX && inZ && dz > 2.2 && dx < 4.5 && step(0.6, fract(vWorld.x/1.7)) > 0.5) base = mix(base, vec3(0.4,0.38,0.34), 0.4);
+    if(inCity && inX && inZ && dx > 2.2 && dz < 4.5 && step(0.6, fract(vWorld.z/1.7)) > 0.5) base = mix(base, vec3(0.4,0.38,0.34), 0.4);
+    else if(inCity && inX && inZ && dz > 2.2 && dx < 4.5 && step(0.6, fract(vWorld.x/1.7)) > 0.5) base = mix(base, vec3(0.4,0.38,0.34), 0.4);
+    if(max(abs(vWorld.x), abs(vWorld.z)) > 114.0) base *= 0.55; // outer wasteland darkens into fog
     if(abs(vWorld.x) < 30.0 && abs(vWorld.z) < 30.0) base = mix(base, vec3(0.34,0.32,0.29), 0.6); // plaza stone
   } else if(vType < 1.5){ // building facade: concrete + window grid
     float n = noise(vec2(vWorld.x*0.6, vWorld.y*0.6))*0.3 + noise(vec2(vWorld.z*0.6, vWorld.y*0.6))*0.2;

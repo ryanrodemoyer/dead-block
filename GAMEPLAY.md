@@ -8,7 +8,7 @@ The lamps hum. Something tall — **The Auditor** — is auditing the fog, count
 
 ## Objective
 
-1. **Hold-to-tune all 3 radio relays** for **5 seconds** (press **E** to start, keep standing near the relay; progress decays if you step away, and tuning noise ramps up as you get closer to finishing). Follow the compass **amber pips** — one per unactivated relay — plus the amber beacon and survivor clues. Completing a relay plays a radio broadcast line and spikes noise: it can draw The Auditor.
+1. **Hold-to-tune all 3 radio relays** for **5 seconds** (press **E** to start, keep standing near the relay; progress decays if you step away, and tuning noise ramps up as you get closer to finishing). Find them by their **tall amber radio masts (~10 m)** with a pulsing amber beacon on top — visible down avenues and over low rubble, well above the fog — plus the compass **amber pips** and survivor clues. Completing a relay plays a radio broadcast line and spikes noise: it can draw The Auditor.
 2. With all 3 relays live, the **north extraction gate** (North Overpass / Subway Gate, at the top edge of the map) unlocks.
 3. Reach the gate (a **pale-green GATE pip** appears on the compass once unlocked) and press **E** to escape. If The Auditor catches you while stalking or hunting, you are **CAUGHT** — press **R** or PLAY AGAIN to restart.
 
@@ -60,7 +60,7 @@ Your **BPM** (bottom-left) climbs from ~62 as dread rises with proximity and Hun
 
 ## Compass Pips & Lamp Blackouts
 
-- The compass strip shows your bearing plus **amber pips** positioned by relative bearing for each unactivated relay, and a pale-green **GATE** pip when extraction unlocks. A **red glitching border** means The Auditor is near or has line of sight.
+- The compass strip shows your bearing plus **amber pips** positioned by relative bearing for each unactivated relay, and a pale-green **GATE** pip when extraction unlocks. The readout also shows the nearest unactivated relay's distance (e.g. `N · 0° · RELAY 23m`, or `GATE 12m` once all 3 are live). When a relay is more than 65° away — including directly behind you — its pip clamps to the strip edge as a **◀** / **▶** arrow so you know which way to turn. A **red glitching border** means The Auditor is near or has line of sight.
 - **Streetlamps black out around The Auditor:** lamps within ~22 m stutter, dim and drop out as it passes, and the whole city's flicker worsens as relays wake — a visual warning that danger is rolling down the block.
 
 ## The Audit Report

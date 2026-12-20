@@ -19,9 +19,9 @@ function viewMat(pos, yaw, pitch) {
   m[14] = d[0] * pos[0] + d[1] * pos[1] + d[2] * pos[2];
   m[15] = 1; return m;
 }
-function modelMat(x, z, yaw, bob = 0, breathe = 0) {
+function modelMat(x, z, yaw, bob = 0, breathe = 0, scale = 1) {
   const c = Math.cos(yaw), s = Math.sin(yaw), m = I();
-  m[0] = c; m[2] = -s; m[8] = s; m[10] = c; m[12] = x; m[13] = bob + breathe; m[14] = z;
+  m[0] = c * scale; m[2] = -s * scale; m[8] = s * scale; m[10] = c * scale; m[12] = x; m[13] = bob + breathe; m[14] = z;
   return m;
 }
 export class Renderer {
@@ -102,7 +102,9 @@ export class Renderer {
       if (dh < 22) { const stutter = Math.sin(time * 17 + l.phase * 13) * Math.sin(time * 5.3 + l.phase); inten = stutter > 0.35 ? 0.12 : inten * (0.15 + 0.35 * Math.abs(stutter)); }
       lights.push([l.x + 1.3, 4.85, l.z, inten]); cols.push([1.0, 0.6, 0.2]); }
     lights.push([state.hunter.x, 2.6, state.hunter.z, 0.5]); cols.push([0.7, 0.85, 1.0]);
-    for (const r of state.city.relays) { lights.push([r.x, 2.8, r.z, r.active ? 2.2 : 1.0]); cols.push(r.active ? [1, 0.4, 0.1] : [1, 0.6, 0.2]); }
+    for (const r of state.city.relays) { // beacon light at mast top (~10.15m), pulsing while unactivated
+      const inten = r.active ? 2.2 : Math.max(0.4, 1.6 + Math.sin(time * 3.5 + r.x * 0.1) * 1.1);
+      lights.push([r.x, 10.15, r.z, inten]); cols.push(r.active ? [1, 0.4, 0.1] : [1, 0.6, 0.2]); }
     gl.uniform4fv(gl.getUniformLocation(this.prog, 'uLights'), new Float32Array(lights.flat()));
     gl.uniform3fv(gl.getUniformLocation(this.prog, 'uLightCol'), new Float32Array(cols.flat()));
     gl.uniform1i(gl.getUniformLocation(this.prog, 'uLightCount'), lights.length);
@@ -110,9 +112,9 @@ export class Renderer {
     for (const npc of state.npcs) { const buf = this.npcBufs.get(npc.id); if (buf) this.draw(buf, modelMat(npc.x, npc.z, npc.id.length, 0, Math.sin(time * 1.6 + npc.x) * 0.015)); }
     this.draw(this.hunterBuf, modelMat(state.hunter.x, state.hunter.z, state.hunter.yaw, 0, Math.sin(time * 1.1) * 0.01));
     // Flying decoy bottles: small amber glints arcing (parabola over their 0.6s flight).
-    for (const b of state.bottles || []) { const el = Math.max(0, 0.6 - b.timer), h = 1.0 + 3.4 * el - 4.4 * el * el; this.draw(this.bottleBuf, modelMat(b.x, b.z, Math.atan2(b.dx, -b.dz), 0, Math.max(0.3, h))); }
-    // Brief pulsing pale flash where a bottle just shattered.
-    if (state.lastShatter && Math.sin(time * 18 + state.lastShatter.timer * 10) > -0.2) this.draw(this.shatterBuf, modelMat(state.lastShatter.x, state.lastShatter.z, 0, 0, 0));
+    for (const b of state.bottles || []) { const el = Math.max(0, 0.6 - b.timer), h = 1.0 + 3.4 * el - 4.4 * el * el; this.draw(this.bottleBuf, modelMat(b.x, b.z, Math.atan2(b.dx, -b.dz), 0, Math.max(0.05, h))); }
+    // Shatter shards: smooth shrink/fade from timer (1.2s -> 0), no sin blinking.
+    if (state.lastShatter) { const life = Math.max(0, Math.min(1, state.lastShatter.timer / 1.2)); this.draw(this.shatterBuf, modelMat(state.lastShatter.x, state.lastShatter.z, 0, 0, 0, life)); }
     // Ash particles
     gl.useProgram(this.pProg);
     gl.uniformMatrix4fv(gl.getUniformLocation(this.pProg, 'uProj'), false, proj);

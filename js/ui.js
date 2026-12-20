@@ -53,12 +53,18 @@ export class UI {
     if (playing && game.message) { e.message.textContent = game.message; setTimeout(() => { game.message = ''; e.message.textContent = ''; }, 3500); }
     else if (ended) e.message.textContent = '';
     const deg = Math.round(((p.yaw * 180 / Math.PI) % 360 + 360) % 360);
-    e.compassLabel.textContent = `${['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(deg / 45) % 8]} · ${deg}°`;
     const c = compassData(game);
+    const nearest = c.relays.filter((r) => !r.active).sort((a, b) => a.dist - b.dist)[0];
+    const target = nearest ? `RELAY ${Math.round(nearest.dist)}m` : c.extraction.unlocked ? `GATE ${Math.round(c.extraction.dist)}m` : 'ALL RELAYS LIVE';
+    e.compassLabel.textContent = `${['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(deg / 45) % 8]} · ${deg}° · ${target}`;
     e.compass.classList.toggle('danger', !!c.hunterNear);
+    const pipPos = (b) => Math.max(2, Math.min(98, 50 + b / 3.6));
     let pipHtml = '';
-    for (const r of c.relays) if (!r.active) pipHtml += `<i class="pip" style="left:${50 + r.bearingDeg / 3.6}%" title="Relay ${r.id}"></i>`;
-    if (c.extraction.unlocked) pipHtml += `<i class="pip gate" style="left:${50 + c.extraction.bearingDeg / 3.6}%">GATE</i>`;
+    for (const r of c.relays) if (!r.active) {
+      if (Math.abs(r.bearingDeg) > 65) pipHtml += `<i class="pip edge" style="left:${r.bearingDeg < 0 ? 1 : 99}%" title="Relay ${r.id} · ${Math.round(r.dist)}m · behind">${r.bearingDeg < 0 ? '◀' : '▶'}</i>`;
+      else pipHtml += `<i class="pip" style="left:${pipPos(r.bearingDeg)}%" title="Relay ${r.id} · ${Math.round(r.dist)}m"></i>`;
+    }
+    if (c.extraction.unlocked) pipHtml += `<i class="pip gate" style="left:${pipPos(c.extraction.bearingDeg)}%">GATE</i>`;
     e.pips.innerHTML = pipHtml;
     // Tuning ring/bar (center screen).
     const tun = game.tuning;
