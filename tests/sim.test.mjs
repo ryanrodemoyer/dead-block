@@ -87,4 +87,25 @@ t('movement + sprint stamina + dread rises in HUNT', () => {
   g.setHunterState('HUNT', g.player.x, g.player.z - 10); g.step(0.1, {});
   assert.ok(g.player.bpm > 90, `bpm=${g.player.bpm}`);
 });
+t('sprint depletion: no ping-pong, smooth bpm, recovery', () => {
+  const g = mkGame(); g.setPlayerPose(0, 100, 0); const dt = 1 / 60;
+  const bpms = []; const sprintFlags = []; const exhaustedFlags = []; let depletedAt = -1; let staminaAtDepletion = null;
+  for (let i = 0; i < 400; i++) {
+    g.step(dt, { forward: true, sprint: true });
+    bpms.push(g.player.bpm); sprintFlags.push(!!g.player.sprinting); exhaustedFlags.push(!!g.player.exhausted);
+    if (depletedAt < 0 && g.player.exhausted) { depletedAt = i; staminaAtDepletion = g.player.stamina; }
+  }
+  assert.ok(depletedAt >= 0, 'never entered exhausted state');
+  assert.equal(staminaAtDepletion, 0);
+  // No ping-pong: while exhausted, sprinting must stay false (no flip-flop at stamina ~1) while Shift held.
+  for (let i = depletedAt + 1; i < sprintFlags.length; i++) if (exhaustedFlags[i]) assert.equal(sprintFlags[i], false, `sprinting while exhausted at frame ${i}`);
+  assert.ok(exhaustedFlags.slice(depletedAt, depletedAt + 60).every(Boolean), 'exhaustion cleared too early (before stamina >= 25)');
+  // No flicker: max per-frame bpm delta after depletion <= 2.
+  for (let i = depletedAt + 1; i < bpms.length; i++) assert.ok(Math.abs(bpms[i] - bpms[i - 1]) <= 2, `bpm jump ${bpms[i - 1]}->${bpms[i]} at frame ${i}`);
+  // Recovery: release sprint, wait until stamina >= 25 clears exhaustion, then sprint again.
+  let guard = 0; while ((g.player.exhausted || g.player.stamina < 25) && guard++ < 600) g.step(dt, { forward: false });
+  assert.ok(!g.player.exhausted, 'exhaustion did not clear after recovery');
+  assert.ok(g.player.stamina >= 25, `stamina=${g.player.stamina}`);
+  g.step(dt, { forward: true, sprint: true }); assert.equal(g.player.sprinting, true);
+});
 console.log(`PASS ${n}/${n}`);

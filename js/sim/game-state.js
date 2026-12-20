@@ -12,7 +12,7 @@ export class Game {
   }
   reset() {
     this.state = 'title'; this.time = 0;
-    this.player = { x: SPAWN.x, z: SPAWN.z, yaw: SPAWN.yaw, pitch: 0, stamina: 100, crouch: false, flashlight: false, hidden: false, noise: 0, dread: 0, bpm: 62, moving: false, noiseSpike: 0 };
+    this.player = { x: SPAWN.x, z: SPAWN.z, yaw: SPAWN.yaw, pitch: 0, stamina: 100, crouch: false, flashlight: false, hidden: false, noise: 0, dread: 0, bpm: 62, bpmSmooth: 62, exhausted: false, sprinting: false, moving: false, noiseSpike: 0 };
     this.hunter = new Hunter(this.city, -90, -90);
     this.npcs = createNpcs(this.city);
     this.city.relays.forEach((r) => (r.active = false));
@@ -74,7 +74,10 @@ export class Game {
     // Movement: forward = (sin yaw, -cos yaw); yaw 0 faces north (-z).
     const fwd = { x: Math.sin(p.yaw), z: -Math.cos(p.yaw) };
     const right = { x: Math.cos(p.yaw), z: Math.sin(p.yaw) };
-    const sprinting = !!input.sprint && !p.crouch && p.stamina > 1;
+    // Exhaustion hysteresis: once depleted, stay exhausted until stamina recovers to 25.
+    if (p.exhausted && p.stamina >= 25) p.exhausted = false;
+    const sprinting = !!input.sprint && !p.crouch && !p.exhausted && p.stamina > 0;
+    p.sprinting = sprinting;
     const speed = p.crouch ? 1.6 : sprinting ? 6.2 : 3.3;
     let mx = 0, mz = 0;
     if (input.forward) { mx += fwd.x; mz += fwd.z; }
@@ -87,6 +90,7 @@ export class Game {
       moveCircle(p, (mx / l) * speed * dt, (mz / l) * speed * dt, 0.6, this.city);
     }
     p.stamina = clamp(p.stamina + (sprinting && p.moving ? -22 * dt : 13 * dt), 0, 100);
+    if (sprinting && p.moving && p.stamina <= 0) p.exhausted = true;
     p.hidden = p.crouch && this.city.hidingSpots.some((h) => Math.hypot(h.x - p.x, h.z - p.z) < 2.4);
     p.noise = p.noiseSpike > 0 ? 1 : p.crouch ? 0.08 : sprinting && p.moving ? 1 : p.moving ? 0.4 : 0.02;
     if (p.noiseSpike > 0) p.noiseSpike -= dt;
@@ -96,7 +100,11 @@ export class Game {
     const stateWeight = { PATROL: 0, INVESTIGATE: 0.25, STALK: 0.55, HUNT: 1, SEARCH: 0.4 }[this.hunter.state] || 0;
     const proximity = clamp(1 - d / 30, 0, 1);
     p.dread = clamp(stateWeight * 0.7 + proximity * 0.45, 0, 1);
-    p.bpm = Math.round(62 + p.dread * 68 + (p.moving && sprinting ? 8 : 0));
+    const targetBpm = 62 + p.dread * 68 + (p.moving && sprinting ? 8 : 0);
+    if (p.bpmSmooth === undefined) p.bpmSmooth = p.bpm;
+    // Exponential smoothing: never snap ±8 in one frame; float internally so Math.round doesn't stall small steps.
+    p.bpmSmooth += (targetBpm - p.bpmSmooth) * (1 - Math.exp(-8 * dt));
+    p.bpm = Math.round(p.bpmSmooth);
     if (d < 1.2 && (this.hunter.state === 'HUNT' || this.hunter.state === 'STALK')) { this.state = 'captured'; this.activeDialogue = null; }
     return p;
   }
