@@ -90,7 +90,15 @@ export function cityGeometry(city) {
     addBox(g, b.x + 1.5, 0.75, b.z, 0.3, 0.9, 0.4, [0.35, 0.28, 0.18], 2);
     addBox(g, b.x, 0.95, b.z, 3.8, 0.32, 0.28, [0.55, 0.44, 0.28], 2);
   }
-  for (const h of city.hidingSpots) addBox(g, h.x, 0.9, h.z, 2.6, 1.8, 1.4, [0.13, 0.19, 0.12], 2);
+  for (const h of city.hidingSpots) {
+    // Dumpster: body + inset lid + side ribs, all within the collider
+    // footprint (w x d, stored on the hidingSpot) so nothing overhangs.
+    const w = h.w || 2.6, d = h.d || 1.4;
+    addShadow(g, h.x, h.z, w + 0.5, d + 0.5);
+    addBox(g, h.x, 0.85, h.z, w, 1.7, d, [0.12, 0.17, 0.11], 2); // body
+    addBox(g, h.x, 1.79, h.z, w - 0.05, 0.18, d - 0.05, [0.08, 0.11, 0.08], 2); // lid
+    for (const s of [-1, 1]) addBox(g, h.x + s * (w / 2 - 0.09), 0.85, h.z, 0.1, 1.7, d - 0.1, [0.09, 0.13, 0.09], 2); // ribs
+  }
   for (const r of city.rubble || []) {
     addBox(g, r.x, 0.12, r.z, 0.6 + r.seed, 0.24, 0.5, [0.32, 0.29, 0.26], 2);
     addBox(g, r.x + 0.8, 0.09, r.z + 0.5, 0.5, 0.18, 0.4, [0.25, 0.23, 0.2], 2);

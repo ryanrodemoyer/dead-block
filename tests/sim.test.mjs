@@ -1,6 +1,6 @@
 import assert from 'node:assert';
 import { generateCity } from '../js/sim/city-gen.js';
-import { resolveCircle, hasLOS, clampBounds } from '../js/sim/collision.js';
+import { resolveCircle, hasLOS, clampBounds, moveCircle } from '../js/sim/collision.js';
 import { Hunter } from '../js/sim/hunter-ai.js';
 import { Game } from '../js/sim/game-state.js';
 import { bearingTo, compassData } from '../js/sim/thriller.js';
@@ -24,6 +24,30 @@ t('LOS clear vs blocked', () => {
   assert.equal(hasLOS(0, 0, 3, 0, wall), true);
 });
 t('bounds clamp', () => { const p = { x: 999, z: -999 }; clampBounds(p, { minX: -10, maxX: 10, minZ: -10, maxZ: 10 }); assert.equal(p.x, 9.4); assert.equal(p.z, -9.4); });
+t('dumpsters (green boxes) are solid and still hide crouched players', () => {
+  const city = generateCity(1337);
+  assert.ok(city.hidingSpots.length > 0);
+  for (const h of city.hidingSpots) {
+    const cs = city.colliders.filter((c) => c.kind === 'dumpster' && c.minX === h.x - h.w / 2 && c.maxX === h.x + h.w / 2 && c.minZ === h.z - h.d / 2 && c.maxZ === h.z + h.d / 2);
+    assert.equal(cs.length, 1, `dumpster at ${h.x},${h.z} needs exactly one matching collider`);
+  }
+  // Walking straight into a dumpster never enters its footprint + radius.
+  const h = city.hidingSpots[0];
+  const p = { x: h.x, z: h.z + 2.5 };
+  for (let i = 0; i < 30; i++) { moveCircle(p, 0, -0.2, 0.6, city); assert.ok(p.z >= h.z + h.d / 2 + 0.6 - 1e-9, `clipped dumpster: z=${p.z} < ${h.z + h.d / 2 + 0.6}`); }
+  // ...but hugging its side while crouched still counts as hidden.
+  const g = new Game(1337); g.start(); const h0 = g.city.hidingSpots[0];
+  g.setPlayerPose(h0.x, h0.z + 1.4, 0); g.step(0.1, { crouch: true, forward: true });
+  assert.ok(Math.abs(g.player.z - (h0.z + h0.d / 2 + 0.6)) < 0.01, `stopped at z=${g.player.z}`);
+  assert.equal(g.player.hidden, true);
+});
+t('car colliders match rendered footprint exactly', () => {
+  for (const c of generateCity(1337).cars) {
+    const col = generateCity(1337).colliders.find((k) => k.kind === 'car' && Math.abs((k.minX + k.maxX) / 2 - c.x) < 1e-9 && Math.abs((k.minZ + k.maxZ) / 2 - c.z) < 1e-9);
+    assert.ok(col, 'car without collider');
+    assert.ok(Math.abs(col.maxX - col.minX - c.l) < 1e-9 && Math.abs(col.maxZ - col.minZ - c.w) < 1e-9, `car collider ${col.maxX-col.minX}x${col.maxZ-col.minZ} != ${c.l}x${c.w}`);
+  }
+});
 
 const mkGame = () => { const g = new Game(1337); g.start(); return g; };
 t('Hunter PATROL -> INVESTIGATE on loud noise', () => {

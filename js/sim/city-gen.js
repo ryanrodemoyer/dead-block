@@ -30,14 +30,22 @@ export function generateCity(seed = 1337) {
       const x = cx + (rng() - 0.5) * 10, z = cz + BLOCK / 2 + 5.5;
       const car = { x, z, yaw: (rng() - 0.5) * 0.5, w: 1.9, l: 4.4, rust: rng(), dead: rng() < 0.4 };
       cars.push(car);
-      colliders.push({ minX: x - 2.1, maxX: x + 2.1, minZ: z - 1, maxZ: z + 1, kind: 'car' });
+      // Exact rendered footprint (body: l along x, w along z), not an approx.
+      colliders.push({ minX: x - car.l / 2, maxX: x + car.l / 2, minZ: z - car.w / 2, maxZ: z + car.w / 2, kind: 'car' });
     }
     if (rng() < 0.55) {
       const x = cx + (rng() - 0.5) * 12, z = cz - BLOCK / 2 - 4.5;
       barricades.push({ x, z, yaw: 0 });
       colliders.push({ minX: x - 1.8, maxX: x + 1.8, minZ: z - 0.5, maxZ: z + 0.5, kind: 'barricade' });
     }
-    if (rng() < 0.6) hidingSpots.push({ x: cx + (rng() - 0.5) * 14, z: cz + BLOCK / 2 + 3.2, kind: 'dumpster' });
+    if (rng() < 0.6) {
+      // Dumpsters are solid: carry their rendered footprint and a matching
+      // collider, otherwise the player/Hunter clip straight through the
+      // green boxes. Hidden-ness is crouching beside one, not inside it.
+      const h = { x: cx + (rng() - 0.5) * 14, z: cz + BLOCK / 2 + 3.2, kind: 'dumpster', w: 2.6, d: 1.4 };
+      hidingSpots.push(h);
+      colliders.push({ minX: h.x - h.w / 2, maxX: h.x + h.w / 2, minZ: h.z - h.d / 2, maxZ: h.z + h.d / 2, kind: 'dumpster' });
+    }
     if (rng() < 0.8) rubble.push({ x: cx + (rng() - 0.5) * 12, z: cz + BLOCK / 2 + 4.5, seed: rng() });
   }
   for (const rx of roadLines) for (const rz of roadLines) {
@@ -45,8 +53,15 @@ export function generateCity(seed = 1337) {
     lamps.push({ x: rx + 5.5, z: rz + 5.5, phase: rng() * Math.PI * 2, intensity: 0.85 + rng() * 0.3 });
   }
   // Guarantee readable props on the opening north avenue (x=0, spawn z=104 looking north).
-  if (!cars.some((c) => Math.abs(c.x) < 9 && c.z > 40 && c.z < 85)) cars.push({ x: 3.5, z: 68, yaw: 0.08, w: 1.9, l: 4.4, rust: 0.6, dead: true });
-  if (!barricades.some((b) => Math.abs(b.x) < 9 && b.z > 80 && b.z < 95)) barricades.push({ x: -3.5, z: 86, yaw: 0 });
+  if (!cars.some((c) => Math.abs(c.x) < 9 && c.z > 40 && c.z < 85)) {
+    const car = { x: 3.5, z: 68, yaw: 0.08, w: 1.9, l: 4.4, rust: 0.6, dead: true };
+    cars.push(car);
+    colliders.push({ minX: car.x - car.l / 2, maxX: car.x + car.l / 2, minZ: car.z - car.w / 2, maxZ: car.z + car.w / 2, kind: 'car' });
+  }
+  if (!barricades.some((b) => Math.abs(b.x) < 9 && b.z > 80 && b.z < 95)) {
+    const b = { x: -3.5, z: 86, yaw: 0 }; barricades.push(b);
+    colliders.push({ minX: b.x - 1.8, maxX: b.x + 1.8, minZ: b.z - 0.5, maxZ: b.z + 0.5, kind: 'barricade' });
+  }
   if (!lamps.some((l) => Math.abs(l.x) < 12 && Math.abs(l.z - 72) < 8)) lamps.push({ x: 5.5, z: 72.5, phase: 0.7, intensity: 1.0 });
   const waypoints = [];
   for (const rx of roadLines) for (const rz of roadLines) waypoints.push({ x: rx, z: rz });
