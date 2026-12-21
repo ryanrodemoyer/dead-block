@@ -15,7 +15,8 @@
 #objective{position:absolute;right:14px;bottom:60px;background:rgba(20,16,12,.65);border:1px solid #8a6a3a;padding:8px 12px;border-radius:4px}
 #hint{position:absolute;right:14px;bottom:14px;font-size:12px;opacity:1;color:#ffe6b8;background:rgba(10,8,6,.82);border:1px solid #ffb85c;padding:8px 12px;border-radius:4px;max-width:90vw;white-space:nowrap;text-align:right}
 #prompt{position:absolute;left:50%;bottom:190px;transform:translateX(-50%);background:rgba(20,16,12,.8);border:1px solid #ffb85c;padding:9px 18px;border-radius:4px;font-size:16px;white-space:nowrap}
-#message{position:absolute;left:50%;top:70px;transform:translateX(-50%);font-size:15px;color:#ffd28a;text-align:center;max-width:90vw}
+#topAlerts{position:absolute;top:58px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;width:max-content;max-width:92vw}
+#message{display:none;background:rgba(12,10,8,.88);border:1px solid #8a6a3a;padding:6px 12px;border-radius:4px;font-size:15px;line-height:1.4;color:#ffd28a;text-align:center;max-width:100%}
 #dialogue{position:absolute;left:50%;bottom:64px;transform:translateX(-50%);width:min(540px,calc(100vw - 340px));max-width:540px;background:rgba(12,10,8,.88);border:1px solid #8a6a3a;padding:12px 16px;border-radius:4px;display:none;gap:10px}
 #touch{display:none}
 .overlay p{text-wrap:balance}
@@ -34,12 +35,14 @@ button:hover{background:#5a421f}
 @media(pointer:coarse) and (min-width:601px){#touch{display:flex}}} 
 #compass{display:flex;align-items:center;gap:12px;min-width:220px}
 #compassPips{position:relative;flex:1;height:10px;min-width:140px}
+#compassPips::before{content:'';position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:rgba(255,207,138,.55);pointer-events:none}
+#compassPips::after{content:'';position:absolute;left:50%;top:-6px;transform:translateX(-50%);width:0;height:0;border-left:4px solid transparent;border-right:4px solid transparent;border-top:6px solid #ffcf8a;pointer-events:none}
 .pip{position:absolute;top:1px;width:7px;height:7px;margin-left:-3.5px;border-radius:50%;background:#ffb85c;box-shadow:0 0 6px #ffb85c}
 .pip.gate{width:auto;height:12px;top:-2px;margin-left:-16px;padding:0 5px;border-radius:3px;background:#c8f0c8;color:#123;font-size:8px;font-style:normal;line-height:12px;letter-spacing:1px;box-shadow:0 0 8px #c8f0c8}
 .pip.edge{width:auto;height:12px;top:-2px;margin-left:0;padding:0 4px;border-radius:3px;background:#ffb85c;color:#123;font-size:10px;font-style:normal;line-height:12px;box-shadow:0 0 8px #ffb85c}
 #compass.danger{border-color:#ff4a3a;animation:glitch .5s steps(2) infinite}
 @keyframes glitch{0%{transform:translateX(-50%) translateX(0)}25%{transform:translateX(-50%) translateX(2px)}50%{transform:translateX(-50%) translateX(-2px);box-shadow:0 0 12px rgba(255,60,40,.8)}75%{transform:translateX(-50%) translateX(1px)}100%{transform:translateX(-50%) translateX(0)}}
-#radioBanner{position:absolute;top:58px;left:50%;transform:translateX(-50%);background:rgba(12,10,8,.88);border:1px solid #8a6a3a;padding:7px 14px;border-radius:4px;font-size:13px;font-style:italic;color:#ffd28a;max-width:92vw;text-align:center}
+#radioBanner{display:none;background:rgba(12,10,8,.88);border:1px solid #8a6a3a;padding:7px 14px;border-radius:4px;font-size:13px;font-style:italic;line-height:1.4;color:#ffd28a;max-width:100%;text-align:center}
 #breathBar{margin-top:7px;font-size:11px;letter-spacing:2px}
 #breathTrack{height:7px;background:#2a2620;border:1px solid #8a6a3a;margin-top:3px}
 #breathFill{height:100%;width:100%;background:#d99a3d}
@@ -57,7 +60,9 @@ button:hover{background:#5a421f}
 @media(max-width:600px){
   #compass{min-width:0;gap:8px;padding:5px 10px;white-space:nowrap;font-size:11px;top:10px}
   #compassPips{min-width:72px}
-  #radioBanner{top:56px;font-size:12px;padding:6px 10px}
+  #topAlerts{top:56px}
+  #radioBanner{font-size:12px;padding:6px 10px}
+  #message{font-size:13px;padding:5px 10px}
   #objective{bottom:164px;right:10px}
   #bottles{bottom:164px;right:112px;font-size:12px;padding:7px 9px}
   #muteBtn{top:46px;right:10px;padding:4px 8px;font-size:10px}

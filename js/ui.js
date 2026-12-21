@@ -4,7 +4,7 @@ const $ = (id) => document.getElementById(id);
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 export class UI {
   constructor(hooks) {
-    this.hooks = hooks; this._radioKey = null; this._radioAt = 0; this._endKey = null; this._auditHtml = '';
+    this.hooks = hooks; this._radioKey = null; this._radioAt = 0; this._msgKey = null; this._msgAt = 0; this._endKey = null; this._auditHtml = '';
     $('startBtn').addEventListener('click', () => hooks.start());
     $('againBtn').addEventListener('click', () => hooks.restart());
     $('copyBtn')?.addEventListener('click', async () => {
@@ -64,8 +64,10 @@ export class UI {
     e.prompt.textContent = pr ? pr.label : ''; e.prompt.style.visibility = pr ? 'visible' : 'hidden';
     if (playing && game.activeDialogue) { e.dialogue.style.display = 'flex'; e.speaker.textContent = game.activeDialogue.speaker; e.line.textContent = game.activeDialogue.line; }
     else e.dialogue.style.display = 'none';
-    if (playing && game.message) { e.message.textContent = game.message; setTimeout(() => { game.message = ''; e.message.textContent = ''; }, 3500); }
-    else if (ended) e.message.textContent = '';
+    if (playing && game.message && this._msgKey !== game.message) { this._msgKey = game.message; this._msgAt = Date.now(); }
+    const showMsg = playing && this._msgKey && Date.now() - this._msgAt <= 4500;
+    if (!showMsg && this._msgKey) { if (game.message === this._msgKey) game.message = ''; this._msgKey = null; }
+    e.message.textContent = showMsg ? this._msgKey : ''; e.message.style.display = showMsg ? 'block' : 'none';
     const deg = Math.round(((p.yaw * 180 / Math.PI) % 360 + 360) % 360);
     const c = compassData(game);
     const nearest = c.relays.filter((r) => !r.active).sort((a, b) => a.dist - b.dist)[0];
@@ -99,7 +101,7 @@ export class UI {
     // Radio transcript banner.
     if (playing && game.radioTranscript && this._radioKey !== game.radioTranscript) { this._radioKey = game.radioTranscript; this._radioAt = Date.now(); }
     const showRadio = playing && this._radioKey && Date.now() - this._radioAt <= 6000;
-    e.radio.textContent = showRadio ? `📻 ${this._radioKey}` : ''; e.radio.style.visibility = showRadio ? 'visible' : 'hidden';
+    e.radio.textContent = showRadio ? `📻 ${this._radioKey}` : ''; e.radio.style.display = showRadio ? 'block' : 'none';
     // Hide HUD on title and end screens (clean audit report / typography only).
     e.hud.style.display = (game.state === 'title' || ended) ? 'none' : '';
     e.vignette.style.opacity = String(Math.min(1, 0.25 + p.dread * 0.65 + (p.holdingBreath ? 0.18 : 0)));
