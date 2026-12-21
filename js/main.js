@@ -7,14 +7,64 @@ let game, renderer, audio, ui, errorCount = 0;
 window.addEventListener('error', (e) => { errorCount++; console.error(e.message); });
 const _seedParam = new URLSearchParams(location.search).get('seed');
 const SEED = _seedParam === 'daily' ? Number(new Date().toISOString().slice(0, 10).replace(/-/g, '')) : (_seedParam !== null && _seedParam !== '' && Number.isFinite(Number(_seedParam)) ? Number(_seedParam) : 1337);
-const keys = new Set(); const touch = { fwd: false, back: false, left: false, right: false, sprint: false, breath: false }; let dragging = false, lastX = 0, lastY = 0, locked = false;
+const keys = new Set();
+// Touch state. Holds are keyed by pointerId so multi-touch fingers are
+// independent and one finger lifting never releases another's button.
+const touch = { fwd: false, back: false, left: false, right: false, sprint: false, breath: false };
+let sprintLatched = false;
+const touchPointers = new Map(); // pointerId -> data-t
+let lookPointerId = null, lastX = 0, lastY = 0, locked = false;
+const HOLD_ACTIONS = new Set(['fwd', 'back', 'left', 'right', 'breath']);
+function syncTouchFromPointers() {
+  for (const k of HOLD_ACTIONS) touch[k] = false;
+  for (const t of touchPointers.values()) if (HOLD_ACTIONS.has(t)) touch[t] = true;
+  touch.sprint = sprintLatched;
+  document.querySelectorAll('#touch button').forEach((b) => {
+    const t = b.dataset.t;
+    const held = HOLD_ACTIONS.has(t) ? touch[t] : t === 'sprint' ? sprintLatched : false;
+    b.classList.toggle('active', held);
+    if (t === 'sprint') b.setAttribute('aria-pressed', String(sprintLatched));
+  });
+}
+function releaseAllInputs() {
+  touchPointers.clear(); lookPointerId = null; sprintLatched = false; keys.clear();
+  syncTouchFromPointers();
+}
+function pressAction(t) {
+  if (!game || game.state !== 'playing') return;
+  if (t === 'crouch') game.setCrouch(!game.player.crouch);
+  else if (t === 'flash') game.setFlashlight(!game.player.flashlight);
+  else if (t === 'interact') game.interact();
+  else if (t === 'bottle') game.throwDecoy();
+}
 document.querySelectorAll('#touch button').forEach((b) => {
-  const act = (down) => { const t = b.dataset.t;
-    if (t in touch) touch[t] = down;
-    else if (down) { if (t === 'crouch') game?.setCrouch(!game.player.crouch); if (t === 'flash') game?.setFlashlight(!game.player.flashlight); if (t === 'interact' && game?.state === 'playing') game.interact(); if (t === 'bottle' && game?.state === 'playing') game.throwDecoy(); } };
-  b.addEventListener('pointerdown', (e) => { e.preventDefault(); act(true); });
-  b.addEventListener('pointerup', () => act(false)); b.addEventListener('pointerleave', () => act(false)); b.addEventListener('pointercancel', () => act(false));
+  const t = b.dataset.t;
+  b.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    if (e.pointerType === 'touch') document.body.classList.add('is-touch');
+    // Capture: pointerup/cancel are then delivered to this button even if
+    // the finger slides off it (the old pointerleave-only release stuck keys).
+    try { b.setPointerCapture(e.pointerId); } catch {}
+    if (HOLD_ACTIONS.has(t)) { touchPointers.set(e.pointerId, t); }
+    else if (t === 'sprint') { sprintLatched = !sprintLatched; }
+    else pressAction(t);
+    syncTouchFromPointers();
+  });
+  const release = (e) => {
+    if (touchPointers.delete(e.pointerId)) syncTouchFromPointers();
+    // One-shot / toggle buttons need no release handling.
+  };
+  b.addEventListener('pointerup', release);
+  b.addEventListener('pointercancel', release);
+  b.addEventListener('lostpointercapture', release);
+  b.addEventListener('contextmenu', (e) => e.preventDefault());
 });
+// Safety net: never latch a key/hold across focus loss, tab switch, or a
+// cancelled gesture (iOS Safari drops pointerup on scroll/interrupt).
+addEventListener('blur', releaseAllInputs);
+document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAllInputs(); });
+addEventListener('pointercancel', releaseAllInputs);
+document.addEventListener('contextmenu', (e) => { if (e.target.closest?.('#touch, #gl, #hud')) e.preventDefault(); });
 function resize() { const dpr = Math.min(devicePixelRatio || 1, 2); canvas.width = innerWidth * dpr; canvas.height = innerHeight * dpr; }
 addEventListener('resize', resize); resize();
 try {
@@ -29,8 +79,8 @@ function input() {
     turnLeft: keys.has('ArrowLeft') || keys.has('KeyJ'), turnRight: keys.has('ArrowRight') || keys.has('KeyL') };
 }
 addEventListener('keydown', (e) => {
-  if (e.repeat) return; keys.add(e.code);
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
+  if (e.repeat) return; if (!game) return; keys.add(e.code);
   if (e.code === 'Escape') { if (game.state === 'playing') game.state = 'paused'; else if (game.state === 'paused') game.state = 'playing'; document.exitPointerLock?.(); }
   if (e.code === 'KeyC') game.setCrouch(!game.player.crouch);
   if (e.code === 'KeyF') game.setFlashlight(!game.player.flashlight);
@@ -39,17 +89,32 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyR' && (game.state === 'captured' || game.state === 'escaped')) game.restart();
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
+addEventListener('blur', () => keys.clear());
 canvas.addEventListener('click', () => { audio.unlock(); if (game.state === 'playing' && !locked) canvas.requestPointerLock?.(); });
 document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === canvas; });
 document.addEventListener('mousemove', (e) => {
   if (locked && game.state === 'playing') { game.player.yaw += e.movementX * 0.0026; game.player.pitch = Math.max(-1.2, Math.min(1.2, game.player.pitch + e.movementY * 0.0022)); }
 });
-canvas.addEventListener('pointerdown', (e) => { if (e.target.closest?.('#touch button')) return; dragging = true; lastX = e.clientX; lastY = e.clientY; canvas.setPointerCapture?.(e.pointerId); });
-canvas.addEventListener('pointermove', (e) => {
-  if (dragging && game.state === 'playing') { game.player.yaw += (e.clientX - lastX) * 0.005; game.player.pitch = Math.max(-1.2, Math.min(1.2, game.player.pitch + (e.clientY - lastY) * 0.004)); lastX = e.clientX; lastY = e.clientY; }
+// Look-drag: exactly one pointerId owns the drag. A second finger (e.g. on a
+// touch button) never overwrites lastX/lastY or ends the drag.
+canvas.addEventListener('pointerdown', (e) => {
+  if (e.target.closest?.('#touch button')) return;
+  if (lookPointerId !== null) return;
+  if (e.pointerType === 'touch') document.body.classList.add('is-touch');
+  lookPointerId = e.pointerId; lastX = e.clientX; lastY = e.clientY;
+  try { canvas.setPointerCapture(e.pointerId); } catch {}
 });
-const endDrag = () => (dragging = false);
-addEventListener('pointerup', endDrag); addEventListener('pointercancel', endDrag);
+canvas.addEventListener('pointermove', (e) => {
+  if (e.pointerId !== lookPointerId || !game || game.state !== 'playing') return;
+  game.player.yaw += (e.clientX - lastX) * 0.005;
+  game.player.pitch = Math.max(-1.2, Math.min(1.2, game.player.pitch + (e.clientY - lastY) * 0.004));
+  lastX = e.clientX; lastY = e.clientY;
+});
+const endLook = (e) => { if (e.pointerId === lookPointerId) lookPointerId = null; };
+canvas.addEventListener('pointerup', endLook);
+canvas.addEventListener('pointercancel', endLook);
+canvas.addEventListener('lostpointercapture', endLook);
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 // Perf tracker: rolling 120 frames, median + p95.
 const frames = [];
 function record(ms) { frames.push(ms); if (frames.length > 120) frames.shift(); }
@@ -88,6 +153,7 @@ window.__DEAD_BLOCK__ = {
   throwDecoy() { return game.throwDecoy(); },
   setHoldBreath(v) { game.setHoldBreath(v); },
   setTuning(v) { game.setTuning(v); },
+  touchState() { return { ...touch, sprintLatched, activePointers: [...touchPointers.entries()], lookActive: lookPointerId !== null }; },
   stepSim(dt, count = 1, inp = {}) { for (let i = 0; i < count; i++) game.step(dt, inp); return game.snapshot(); },
   restart() { game.restart(); },
   getCityBounds() { return game.city.bounds; },

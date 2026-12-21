@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><link rel="icon" href="data:,">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"><link rel="icon" href="data:,">
 <title>DEAD BLOCK</title><link rel="stylesheet" href="css/styles.css">
 <meta property="og:title" content="DEAD BLOCK — 3D Browser Stealth Horror">
 <meta property="og:description" content="Wake 3 radio relays in the fog before The Auditor blacks out every streetlamp. Zero deps, pure WebGL2. Play in 1 click on desktop or phone.">
@@ -20,11 +20,11 @@
   <div id="bottles">Bottles 3</div>
   <div id="tuning" style="visibility:hidden"><span>TUNING RELAY… <b id="tuningPct">0%</b></span><div id="tuningTrack"><div id="tuningFill"></div></div></div>
   <div id="hint">WASD move · J/L turn · Shift run · C crouch · F light · E use · Space breath · G bottle</div>
-  <div id="touchHint">Drag to look · Hold B breath · G bottle</div>
+  <div id="touchHint">Left pad: move · Drag right side: look · Hold BREATH</div>
   <button id="muteBtn">AUDIO ON</button>
   <div id="prompt"></div>
   <div id="dialogue"><span id="speaker"></span><span id="line"></span></div>
-  <div id="touch"><div class="tpad"><button data-t="left">◀</button><button data-t="fwd">▲</button><button data-t="back">▼</button><button data-t="right">▶</button></div><div class="tact"><button data-t="interact">E</button><button data-t="crouch">C</button><button data-t="flash">F</button><button data-t="breath" title="Hold breath">B</button><button data-t="bottle">G</button><button data-t="sprint">⚡</button></div></div>
+  <div id="touch"><div class="tpad" aria-label="Movement pad"><button type="button" data-t="fwd" aria-label="Move forward">▲</button><button type="button" data-t="left" aria-label="Move left">◀</button><span class="tpad-hub" aria-hidden="true"></span><button type="button" data-t="right" aria-label="Move right">▶</button><button type="button" data-t="back" aria-label="Move back">▼</button></div><div class="tact" aria-label="Actions"><button type="button" data-t="flash" aria-label="Toggle light">LIGHT</button><button type="button" data-t="crouch" aria-label="Toggle crouch">CROUCH</button><button type="button" data-t="breath" aria-label="Hold breath">BREATH</button><button type="button" data-t="bottle" aria-label="Throw bottle">BOTTLE</button><button type="button" data-t="interact" class="big" aria-label="Use">USE</button><button type="button" data-t="sprint" aria-label="Toggle run" aria-pressed="false">RUN</button></div></div>
 </div>
 <div id="title" class="overlay"><h1>DEAD BLOCK</h1><p>The lamps hum. Something tall is auditing the fog. Wake the three relays and reach the north gate.</p><button id="startBtn">ENTER DISTRICT</button></div>
 <div id="end" class="overlay" style="display:none"><h1 id="endTitle"></h1><p id="endText"></p><pre id="audit"></pre><div class="end-actions"><button id="copyBtn">COPY REPORT</button><button id="againBtn">PLAY AGAIN</button></div></div>

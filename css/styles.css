@@ -1,4 +1,6 @@
-*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#14100d;color:#e8dcc8;font-family:Georgia,'Times New Roman',serif}
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#14100d;color:#e8dcc8;font-family:Georgia,'Times New Roman',serif;overscroll-behavior:none}
+/* No text selection / iOS long-press callout / tap highlight / double-tap zoom anywhere in play. */
+html,body,#hud,#touch,#touch button,button{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 #gl{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:crosshair;touch-action:none}
 #edgeL,#edgeR{position:fixed;top:0;bottom:0;width:22vw;pointer-events:none;opacity:0;z-index:2}
 #edgeL{left:0;background:linear-gradient(90deg,rgba(255,40,20,.55),transparent)}
@@ -26,13 +28,45 @@
 .overlay p{font-size:clamp(15px,2.5vw,20px);line-height:1.6;max-width:560px}
 button{pointer-events:auto;background:#3a2a14;color:#ffcf8a;border:1px solid #ffb85c;padding:14px 34px;font-size:18px;letter-spacing:3px;cursor:pointer;font-family:inherit}
 button:hover{background:#5a421f}
-@media(max-width:600px){#hint{display:none}#dialogue{bottom:190px;width:92vw;max-width:92vw}#objective{bottom:140px;right:10px;font-size:13px}#stats{bottom:140px;left:10px;padding:7px 9px;min-width:110px}#bpm{font-size:18px}#prompt{bottom:270px;font-size:13px;max-width:92vw;white-space:normal;text-align:center}#compass{font-size:12px;padding:5px 12px}
-#touch{display:flex;position:absolute;left:0;right:0;bottom:12px;justify-content:space-between;align-items:flex-end;pointer-events:none;z-index:4;padding:0 14px;box-sizing:border-box}
-#touch button{pointer-events:auto;width:52px;height:52px;flex:0 0 52px;padding:0;font-size:18px;border-radius:50%;opacity:.9;box-sizing:border-box}
-/* Two 2x2 clusters: 2*52+10 gap = 114px each, 114+114+28 padding = 256px << 430px. No clipping. */
-.tpad{display:grid;grid-template-columns:repeat(2,52px);gap:10px;align-items:center}
-.tact{display:grid;grid-template-columns:repeat(3,52px);gap:10px;align-items:center}
-@media(pointer:coarse) and (min-width:601px){#touch{display:flex}}} 
+@media(max-width:600px){#hint{display:none}#dialogue{bottom:214px;width:92vw;max-width:92vw}#objective{bottom:198px;right:10px;font-size:13px}#bottles{bottom:198px;right:134px;font-size:12px;padding:7px 9px}#stats{bottom:206px;left:10px;padding:7px 9px;min-width:110px}#bpm{font-size:18px}#prompt{bottom:322px;font-size:13px;max-width:92vw;white-space:normal;text-align:center}#compass{font-size:12px;padding:5px 12px}
+#touch{display:flex;position:absolute;left:0;right:0;bottom:calc(10px + env(safe-area-inset-bottom,0px));justify-content:space-between;align-items:flex-end;pointer-events:none;z-index:4;padding:0 max(12px,env(safe-area-inset-left,0px)) 0 max(12px,env(safe-area-inset-right,0px));box-sizing:border-box;touch-action:none}
+#touch button{pointer-events:auto;padding:0;border-radius:50%;font-size:22px;letter-spacing:0;display:flex;align-items:center;justify-content:center;touch-action:none;background:rgba(58,42,20,.72);box-shadow:0 2px 10px rgba(0,0,0,.55),inset 0 0 0 1px rgba(255,207,138,.25);opacity:.94}
+#touch button:active,#touch button.active{background:#ffb85c;color:#231a08;box-shadow:0 0 16px rgba(255,184,92,.8),inset 0 0 0 2px #ffe6b8}
+/* Left: true diamond D-pad — forward on TOP, strafe left/right, back bottom. */
+.tpad{position:relative;display:grid;grid-template-columns:repeat(3,60px);grid-template-rows:repeat(3,60px);gap:6px;align-items:stretch;justify-items:stretch}
+.tpad [data-t="fwd"]{grid-column:2;grid-row:1}
+.tpad [data-t="left"]{grid-column:1;grid-row:2}
+.tpad [data-t="right"]{grid-column:3;grid-row:2}
+.tpad [data-t="back"]{grid-column:2;grid-row:3}
+.tpad button{width:60px;height:60px;min-width:60px;min-height:60px;font-size:24px}
+.tpad-hub{grid-column:2;grid-row:2;width:44px;height:44px;margin:auto;border-radius:50%;background:rgba(58,42,20,.55);border:1px solid #8a6a3a;pointer-events:none}
+/* Right: thumb-arc cluster of wide pills (not circles) so every label fits
+   inside its own button. Explicit columns/rows + stretch: USE can never
+   overflow into RUN's column. Height: 48+48+56 + 2*10 gaps = 172px. */
+.tact{display:grid;grid-template-columns:repeat(2,76px);grid-template-rows:48px 48px 56px;gap:10px;align-items:stretch;justify-items:stretch}
+.tact [data-t="flash"]{grid-column:1;grid-row:1}
+.tact [data-t="crouch"]{grid-column:2;grid-row:1}
+.tact [data-t="breath"]{grid-column:1;grid-row:2}
+.tact [data-t="bottle"]{grid-column:2;grid-row:2}
+.tact [data-t="interact"]{grid-column:1;grid-row:3}
+.tact [data-t="sprint"]{grid-column:2;grid-row:3}
+#touch .tact button{width:100%;height:100%;min-width:0;min-height:0;border-radius:24px;font-size:12px;letter-spacing:.5px;line-height:1.1;padding:4px 2px;text-align:center;white-space:nowrap;overflow:hidden}
+#touch .tact [data-t="interact"]{font-size:15px;letter-spacing:1px}
+}
+/* Any coarse pointer (incl. tablets / large phones) gets the touch layout. */
+@media(pointer:coarse) and (min-width:601px){
+#touch{display:flex;position:absolute;left:0;right:0;bottom:calc(10px + env(safe-area-inset-bottom,0px));justify-content:space-between;align-items:flex-end;pointer-events:none;z-index:4;padding:0 20px;touch-action:none}
+#touch button{pointer-events:auto;padding:0;border-radius:50%;display:flex;align-items:center;justify-content:center;touch-action:none;background:rgba(58,42,20,.72);box-shadow:0 2px 10px rgba(0,0,0,.55);opacity:.94}
+#touch button.active{background:#ffb85c;color:#231a08;box-shadow:0 0 16px rgba(255,184,92,.8)}
+.tpad{display:grid;grid-template-columns:repeat(3,60px);grid-template-rows:repeat(3,60px);gap:6px}
+.tpad [data-t="fwd"]{grid-column:2;grid-row:1}.tpad [data-t="left"]{grid-column:1;grid-row:2}.tpad [data-t="right"]{grid-column:3;grid-row:2}.tpad [data-t="back"]{grid-column:2;grid-row:3}
+.tpad button{width:60px;height:60px;font-size:24px}.tpad-hub{grid-column:2;grid-row:2;width:44px;height:44px;margin:auto;border-radius:50%;background:rgba(58,42,20,.55);border:1px solid #8a6a3a;pointer-events:none}
+.tact{display:grid;grid-template-columns:repeat(2,76px);grid-template-rows:48px 48px 56px;gap:10px;align-items:stretch}
+.tact [data-t="flash"]{grid-column:1;grid-row:1}.tact [data-t="crouch"]{grid-column:2;grid-row:1}.tact [data-t="breath"]{grid-column:1;grid-row:2}.tact [data-t="bottle"]{grid-column:2;grid-row:2}.tact [data-t="interact"]{grid-column:1;grid-row:3}.tact [data-t="sprint"]{grid-column:2;grid-row:3}
+#touch .tact button{width:100%;height:100%;min-width:0;min-height:0;border-radius:24px;font-size:12px;letter-spacing:.5px;line-height:1.1;padding:4px 2px;text-align:center;white-space:nowrap;overflow:hidden}
+#touch .tact [data-t="interact"]{font-size:15px;letter-spacing:1px}
+}
+body.is-touch #touch{display:flex}
 #compass{display:flex;align-items:center;gap:12px;min-width:220px}
 #compassPips{position:relative;flex:1;height:10px;min-width:140px}
 #compassPips::before{content:'';position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:rgba(255,207,138,.55);pointer-events:none}
@@ -63,9 +97,24 @@ button:hover{background:#5a421f}
   #topAlerts{top:56px}
   #radioBanner{font-size:12px;padding:6px 10px}
   #message{font-size:13px;padding:5px 10px}
-  #objective{bottom:164px;right:10px}
-  #bottles{bottom:164px;right:112px;font-size:12px;padding:7px 9px}
+  /* Counters sit 16px above the 172px+10px right cluster (top edge at
+     182px from bottom) — never on top of LIGHT/CROUCH. */
+  #objective{bottom:198px;right:10px}
+  #bottles{bottom:198px;right:134px;font-size:12px;padding:7px 9px}
   #muteBtn{top:46px;right:10px;padding:4px 8px;font-size:10px}
   #tuning{top:32%;font-size:13px;max-width:92vw}
-  #touchHint{display:block;position:absolute;left:50%;bottom:132px;transform:translateX(-50%);width:auto;max-width:94vw;white-space:nowrap;font-size:10px;line-height:1.2;text-align:center;color:#ffe6b8;background:rgba(10,8,6,.82);border:1px solid #8a6a3a;padding:4px 9px;border-radius:4px;z-index:4}
+  #touchHint{display:block;position:absolute;left:50%;top:92px;transform:translateX(-50%);width:auto;max-width:94vw;white-space:nowrap;font-size:10px;line-height:1.2;text-align:center;color:#ffe6b8;background:rgba(10,8,6,.82);border:1px solid #8a6a3a;padding:4px 9px;border-radius:4px;z-index:4}
+}
+/* Narrow phones (<=380px): shrink both clusters so they still fit side by
+   side (48px D-pad + 66px pills + 8px padding) with real gaps. */
+@media(max-width:380px){
+  #touch{padding:0 8px}
+  .tpad{grid-template-columns:repeat(3,48px);grid-template-rows:repeat(3,48px);gap:5px}
+  #touch .tpad button{width:48px;height:48px;min-width:48px;min-height:48px;font-size:20px}
+  .tpad-hub{width:36px;height:36px}
+  #touch .tact{grid-template-columns:repeat(2,66px);grid-template-rows:46px 46px 52px;gap:8px}
+  #touch .tact button{font-size:11px;border-radius:23px}
+  #touch .tact [data-t="interact"]{font-size:13px}
+  #objective{bottom:198px}
+  #bottles{bottom:198px;right:126px}
 }
