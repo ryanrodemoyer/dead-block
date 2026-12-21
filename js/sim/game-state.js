@@ -14,10 +14,11 @@ export class Game {
   reset() {
     this.state = 'title'; this.time = 0;
     this.player = { x: SPAWN.x, z: SPAWN.z, yaw: SPAWN.yaw, pitch: 0, stamina: 100, crouch: false, flashlight: false, hidden: false, noise: 0, dread: 0, bpm: 62, bpmSmooth: 62, exhausted: false, sprinting: false, moving: false, noiseSpike: 0, breath: 100, holdingBreath: false, breathExhausted: false, decoys: 3 };
-    this.hunter = new Hunter(this.city, -90, -90);
+    this.hunter = new Hunter(this.city, 36, 54); // ~62m from spawn, off-axis, no LOS: audible dread, no dead silence.
     this.npcs = createNpcs(this.city);
     this.city.relays.forEach((r) => { r.active = false; r.progress = 0; });
-    this.activeDialogue = null; this.message = ''; this.extractionUnlocked = false;
+    this.activeDialogue = null; this.activeDialogueNpc = null; this.message = ''; this.extractionUnlocked = false;
+    (this.city.logs || []).forEach((l) => { l.collected = false; });
     this.lastInteract = null; this.lastEvent = null;
     this.phase = 0; this.stats = freshStats();
     this.tuning = null; this.tuningOn = false; this.holdBreathOn = false; this.tuneLevel = 0;
@@ -44,6 +45,11 @@ export class Game {
     for (const r of this.city.relays) { const d = Math.hypot(r.x - this.player.x, r.z - this.player.z); if (d < bd) { best = r; bd = d; } }
     return best;
   }
+  nearestLog(radius = 3.0) {
+    let best = null, bd = radius;
+    for (const l of this.city.logs || []) { if (l.collected) continue; const d = Math.hypot(l.x - this.player.x, l.z - this.player.z); if (d < bd) { best = l; bd = d; } }
+    return best;
+  }
   nearestUnactivatedRelay(radius = 3.4) {
     for (const r of this.city.relays) if (!r.active) {
       if (Math.hypot(r.x - this.player.x, r.z - this.player.z) < radius) return r;
@@ -54,6 +60,7 @@ export class Game {
     if (this.state !== 'playing') return null;
     const n = nearestNpc(this.npcs, this.player, 2.8); if (n) return { kind: 'npc', label: `[E] Talk to ${n.npc.name}`, npc: n.npc };
     const r = this.nearestRelay(); if (r) return r.active ? null : { kind: 'relay', label: this.tuningOn ? '[E] Stop tuning relay' : '[E] Tune Relay (hold 5s)', relay: r };
+    const log = this.nearestLog(); if (log) return { kind: 'log', label: '[E] Collect Field Tape Log', log };
     if (Math.hypot(this.city.extraction.x - this.player.x, this.city.extraction.z - this.player.z) < 3.5)
       return this.extractionUnlocked ? { kind: 'extract', label: '[E] Extract — North Overpass' } : { kind: 'locked', label: 'Gate sealed — activate all 3 relays' };
     return null;
@@ -74,7 +81,7 @@ export class Game {
     if (this.state !== 'playing') return null;
     const pr = this.prompt(); if (!pr) return null;
     if (pr.kind === 'npc') {
-      this.activeDialogue = dialogueFor(pr.npc); this.dialogueUntil = this.time + 6;
+      this.activeDialogue = dialogueFor(pr.npc); this.activeDialogueNpc = pr.npc; this.dialogueUntil = this.time + 6;
       if (!pr.npc.gaveDecoy) { pr.npc.gaveDecoy = true; this.player.decoys++; }
       this.lastInteract = { kind: 'npc', npc: pr.npc.id }; return this.activeDialogue;
     }
@@ -84,7 +91,13 @@ export class Game {
       this.lastInteract = { kind: 'tuning', id: pr.relay.id, tuning: this.tuningOn };
       return { kind: 'tuning', id: pr.relay.id, tuning: this.tuningOn, progress: pr.relay.progress || 0 };
     }
-    if (pr.kind === 'extract' && this.extractionUnlocked) { this.state = 'escaped'; this.activeDialogue = null; this.lastInteract = { kind: 'extract' }; return { kind: 'extract' }; }
+    if (pr.kind === 'log') {
+      pr.log.collected = true; this.player.decoys++; this.stats.logsFound++;
+      this.radioTranscript = pr.log.line; this.message = 'Field Tape Log recovered. +1 decoy bottle.';
+      this.lastInteract = { kind: 'log', id: pr.log.id }; this.lastEvent = 'logPickup';
+      return { kind: 'log', id: pr.log.id };
+    }
+    if (pr.kind === 'extract' && this.extractionUnlocked) { this.state = 'escaped'; this.activeDialogue = null; this.activeDialogueNpc = null; this.lastInteract = { kind: 'extract' }; return { kind: 'extract' }; }
     return null;
   }
   throwDecoy() {
@@ -99,7 +112,12 @@ export class Game {
   step(dt, input = {}) {
     if (this.state !== 'playing') return;
     this.time += dt; this.stats.timeSurvived += dt;
-    if (this.activeDialogue && this.time > (this.dialogueUntil || 0)) this.activeDialogue = null;
+    if (this.activeDialogue && this.time > (this.dialogueUntil || 0)) { this.activeDialogue = null; this.activeDialogueNpc = null; }
+    if (this.activeDialogue) {
+      const npcFar = this.activeDialogueNpc && Math.hypot(this.activeDialogueNpc.x - this.player.x, this.activeDialogueNpc.z - this.player.z) > 6.5;
+      const hunterNear = Math.hypot(this.hunter.x - this.player.x, this.hunter.z - this.player.z) < 16;
+      if (npcFar || hunterNear) { this.activeDialogue = null; this.activeDialogueNpc = null; }
+    }
     const p = this.player;
     if (input.crouch !== undefined) p.crouch = !!input.crouch;
     if (input.flashlight !== undefined) p.flashlight = !!input.flashlight;
@@ -144,7 +162,7 @@ export class Game {
     if (p.bpmSmooth === undefined) p.bpmSmooth = p.bpm;
     p.bpmSmooth += (targetBpm - p.bpmSmooth) * (1 - Math.exp(-8 * dt));
     p.bpm = Math.round(p.bpmSmooth);
-    if (d < 1.2 && (this.hunter.state === 'HUNT' || this.hunter.state === 'STALK')) { this.state = 'captured'; this.activeDialogue = null; }
+    if (d < 1.2 && (this.hunter.state === 'HUNT' || this.hunter.state === 'STALK')) { this.state = 'captured'; this.activeDialogue = null; this.activeDialogueNpc = null; }
     return p;
   }
   snapshot() {
@@ -157,6 +175,8 @@ export class Game {
       hunter: { state: this.hunter.state, x: this.hunter.x, z: this.hunter.z, dist: d, hasLOS: hasLOS(this.hunter.x, this.hunter.z, p.x, p.z, this.city.colliders) },
       npcs: this.npcs.map((n) => ({ id: n.id, name: n.name, x: n.x, z: n.z, behavior: n.behavior })),
       relays: this.city.relays.map((r) => ({ id: r.id, x: r.x, z: r.z, active: r.active, progress: r.progress || 0 })),
+      logs: (this.city.logs || []).map((l) => ({ id: l.id, x: l.x, z: l.z, collected: l.collected })),
+      flares: (this.city.flares || []).map((f) => ({ id: f.id, x: f.x, z: f.z })),
       extractionUnlocked: this.extractionUnlocked, activeDialogue: this.activeDialogue, message: this.message,
     };
   }

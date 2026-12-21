@@ -1,6 +1,6 @@
 // Raw WebGL2 renderer: static city + instanced-model characters + ash particles.
 import { WORLD_VS, WORLD_FS, PARTICLE_VS, PARTICLE_FS } from './shaders.js';
-import { groundGeometry, cityGeometry, hunterGeometry, npcGeometry, particleGeometry, bottleGeometry, shatterGeometry } from './geometry.js';
+import { groundGeometry, cityGeometry, hunterGeometry, npcGeometry, particleGeometry, bottleGeometry, shatterGeometry, logGeometry } from './geometry.js';
 const I = () => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 function persp(fov, a, n, f) {
   const t = 1 / Math.tan(fov / 2), m = new Float32Array(16);
@@ -54,6 +54,7 @@ export class Renderer {
     this.hunterBuf = this.upload(hunterGeometry());
     this.bottleBuf = this.upload(bottleGeometry());
     this.shatterBuf = this.upload(shatterGeometry());
+    this.logBuf = this.upload(logGeometry());
     this.npcBufs = new Map();
     const coats = [[0.35, 0.25, 0.15], [0.2, 0.3, 0.22], [0.3, 0.22, 0.35], [0.4, 0.32, 0.2], [0.22, 0.25, 0.35]];
     const skins = [[0.48, 0.38, 0.3], [0.42, 0.33, 0.26], [0.55, 0.44, 0.35], [0.38, 0.3, 0.24], [0.5, 0.4, 0.32]];
@@ -108,13 +109,16 @@ export class Renderer {
     gl.uniform4fv(gl.getUniformLocation(this.prog, 'uLights'), new Float32Array(lights.flat()));
     gl.uniform3fv(gl.getUniformLocation(this.prog, 'uLightCol'), new Float32Array(cols.flat()));
     gl.uniform1i(gl.getUniformLocation(this.prog, 'uLightCount'), lights.length);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     this.draw(this.groundBuf, I()); this.draw(this.cityBuf, I());
     for (const npc of state.npcs) { const buf = this.npcBufs.get(npc.id); if (buf) this.draw(buf, modelMat(npc.x, npc.z, npc.id.length, 0, Math.sin(time * 1.6 + npc.x) * 0.015)); }
     this.draw(this.hunterBuf, modelMat(state.hunter.x, state.hunter.z, state.hunter.yaw, 0, Math.sin(time * 1.1) * 0.01));
+    for (const l of state.city.logs || []) if (!l.collected) this.draw(this.logBuf, modelMat(l.x, l.z, 0.4, 0, 0));
     // Flying decoy bottles: small amber glints arcing (parabola over their 0.6s flight).
     for (const b of state.bottles || []) { const el = Math.max(0, 0.6 - b.timer), h = 1.0 + 3.4 * el - 4.4 * el * el; this.draw(this.bottleBuf, modelMat(b.x, b.z, Math.atan2(b.dx, -b.dz), 0, Math.max(0.05, h))); }
     // Shatter shards: smooth shrink/fade from timer (1.2s -> 0), no sin blinking.
     if (state.lastShatter) { const life = Math.max(0, Math.min(1, state.lastShatter.timer / 1.2)); this.draw(this.shatterBuf, modelMat(state.lastShatter.x, state.lastShatter.z, 0, 0, 0, life)); }
+    gl.disable(gl.BLEND);
     // Ash particles
     gl.useProgram(this.pProg);
     gl.uniformMatrix4fv(gl.getUniformLocation(this.pProg, 'uProj'), false, proj);

@@ -62,10 +62,23 @@ export function generateCity(seed = 1337) {
     { id: 'relay-east', x: 90, z: 18, active: false },
     { id: 'relay-south', x: 18, z: 90, active: false },
   ];
+  // Field Tape Logs: plaza + open road intersections (clear of building footprints).
+  const logs = [
+    { id: 'log-plaza', x: -14, z: 14, collected: false, line: '...tape hiss... "It audited the plaza at dawn. Every window. Every door."' },
+    { id: 'log-avenue', x: 0, z: 54, collected: false, line: '...tape hiss... "The lamps hum a half-note lower when it is near. Count the hum."' },
+    { id: 'log-east', x: 36, z: -36, collected: false, line: '...tape hiss... "A bottle rolling is a lie it believes. Throw one. Then run."' },
+    { id: 'log-west', x: -72, z: 36, collected: false, line: '...tape hiss... "It writes names in the ledger. Do not let it finish your page."' },
+  ];
+  // Warm hazard flares on key sightlines (visual leading lines through the fog).
+  const flares = [
+    { id: 'flare-avenue', x: 0, z: 36 },
+    { id: 'flare-plaza', x: -18, z: -18 },
+    { id: 'flare-east', x: 72, z: 0 },
+  ];
   return {
     seed, bounds: { minX: -HALF, maxX: HALF, minZ: -HALF, maxZ: HALF },
     buildings, colliders, lamps, cars, barricades, hidingSpots, rubble, waypoints,
-    npcs, relays, extraction: { x: 0, z: -118, name: 'North Overpass / Subway Gate' },
+    npcs, relays, logs, flares, extraction: { x: 0, z: -118, name: 'North Overpass / Subway Gate' },
     plaza: { x: 0, z: 0, w: 60, d: 60 }, roadLines, pitch: PITCH,
   };
 }

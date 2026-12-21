@@ -1,5 +1,5 @@
 // HUD / overlays binding. Pure DOM, no game logic.
-import { compassData } from './sim/thriller.js';
+import { compassData, bearingTo } from './sim/thriller.js';
 const $ = (id) => document.getElementById(id);
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 export class UI {
@@ -7,6 +7,20 @@ export class UI {
     this.hooks = hooks; this._radioKey = null; this._radioAt = 0; this._endKey = null; this._auditHtml = '';
     $('startBtn').addEventListener('click', () => hooks.start());
     $('againBtn').addEventListener('click', () => hooks.restart());
+    $('copyBtn')?.addEventListener('click', async () => {
+      const g = this._lastGame; if (!g) return;
+      const s = g.stats, end = g.state === 'captured' ? 'CAUGHT' : 'ESCAPED';
+      const text = `DEAD BLOCK | ${end} in ${fmt(s.timeSurvived)} | Closest call: ${s.closestCall > 900 ? '—' : s.closestCall.toFixed(1) + 'm'} | Relays: ${s.relaysActivated}/3 | Logs: ${s.logsFound || 0}/4 | Gasps: ${s.gasps} — Can you outlast the fog? https://ryanrodemoyer.github.io/dead-block/`;
+      const btn = $('copyBtn');
+      try { await navigator.clipboard.writeText(text); } catch {
+        const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand?.('copy'); ta.remove();
+      }
+      btn.textContent = 'COPIED!'; setTimeout(() => { btn.textContent = 'COPY REPORT'; }, 1500);
+    });
+    $('muteBtn')?.addEventListener('click', () => {
+      const on = hooks.toggleMute ? hooks.toggleMute() : true;
+      $('muteBtn').textContent = on ? 'AUDIO ON' : 'AUDIO OFF';
+    });
     $('resumeBtn')?.addEventListener('click', () => hooks.resume());
     this.els = { hud: $('hud'), bpm: $('bpm'), stamina: $('staminaFill'), noise: $('noiseTag'), objective: $('objective'), bottles: $('bottles'),
       prompt: $('prompt'), dialogue: $('dialogue'), speaker: $('speaker'), line: $('line'), message: $('message'),
@@ -31,7 +45,7 @@ export class UI {
     const rows = [
       ['Time survived', fmt(s.timeSurvived)], ['Closest call', s.closestCall > 900 ? '—' : `${s.closestCall.toFixed(1)} m`],
       ['Relays woken', `${s.relaysActivated}/3`], ['Breath holds', String(s.breathHolds)], ['Gasps', String(s.gasps)],
-      ['Bottles thrown', String(s.decoysThrown)],
+      ['Bottles thrown', String(s.decoysThrown)], ['Field Tape Logs', `${s.logsFound || 0}/4`], ['Block', `#${game.city.seed}`],
       ['Best escape', isNew ? `★ NEW BEST — ${fmt(best)}` : best === null ? '—' : fmt(best)],
     ];
     this._auditHtml = '— AUDIT REPORT —\n' + rows.map(([k, v]) => `${k.padEnd(15)} ${v}`).join('\n');
@@ -58,6 +72,14 @@ export class UI {
     const target = nearest ? `RELAY ${Math.round(nearest.dist)}m` : c.extraction.unlocked ? `GATE ${Math.round(c.extraction.dist)}m` : 'ALL RELAYS LIVE';
     e.compassLabel.textContent = `${['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(deg / 45) % 8]} · ${deg}° · ${target}`;
     e.compass.classList.toggle('danger', !!c.hunterNear);
+    // Diegetic dread glow: pulse the viewport edge on the Auditor's side (< 40m).
+    const hd = Math.hypot(game.hunter.x - p.x, game.hunter.z - p.z);
+    const edgeEl = { L: $('edgeL'), R: $('edgeR') };
+    if (hd < 40 && playing) {
+      const side = bearingTo(game, game.hunter.x, game.hunter.z) < 0 ? 'L' : 'R';
+      const pulse = (1 - hd / 40) * (0.55 + 0.35 * Math.sin(game.time * 6));
+      edgeEl[side].style.opacity = pulse.toFixed(2); edgeEl[side === 'L' ? 'R' : 'L'].style.opacity = '0';
+    } else { edgeEl.L.style.opacity = '0'; edgeEl.R.style.opacity = '0'; }
     const pipPos = (b) => Math.max(2, Math.min(98, 50 + b / 3.6));
     let pipHtml = '';
     for (const r of c.relays) if (!r.active) {
@@ -78,12 +100,12 @@ export class UI {
     if (playing && game.radioTranscript && this._radioKey !== game.radioTranscript) { this._radioKey = game.radioTranscript; this._radioAt = Date.now(); }
     const showRadio = playing && this._radioKey && Date.now() - this._radioAt <= 6000;
     e.radio.textContent = showRadio ? `📻 ${this._radioKey}` : ''; e.radio.style.visibility = showRadio ? 'visible' : 'hidden';
-    // Title screen: pure DEAD BLOCK typography over the foggy avenue — hide all gameplay HUD.
-    e.hud.style.display = game.state === 'title' ? 'none' : '';
+    // Hide HUD on title and end screens (clean audit report / typography only).
+    e.hud.style.display = (game.state === 'title' || ended) ? 'none' : '';
     e.vignette.style.opacity = String(Math.min(1, 0.25 + p.dread * 0.65 + (p.holdingBreath ? 0.18 : 0)));
     e.title.style.display = game.state === 'title' ? 'flex' : 'none';
     e.end.style.display = ended ? 'flex' : 'none';
-    if (ended) {
+    if (ended) { this._lastGame = game;
       e.endTitle.textContent = game.state === 'captured' ? 'CAUGHT' : 'ESCAPED';
       e.endText.textContent = game.state === 'captured' ? 'The Auditor writes your name in the ledger. The fog keeps the rest.' : 'The north gate sighs open. Behind you, the lamps go quiet — one by one.';
       e.audit.textContent = this.audit(game);

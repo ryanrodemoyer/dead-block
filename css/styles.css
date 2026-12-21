@@ -1,5 +1,11 @@
 *{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#14100d;color:#e8dcc8;font-family:Georgia,'Times New Roman',serif}
-#gl{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:crosshair}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:crosshair;touch-action:none}
+#edgeL,#edgeR{position:fixed;top:0;bottom:0;width:22vw;pointer-events:none;opacity:0;z-index:2}
+#edgeL{left:0;background:linear-gradient(90deg,rgba(255,40,20,.55),transparent)}
+#edgeR{right:0;background:linear-gradient(-90deg,rgba(255,40,20,.55),transparent)}
+#flash{position:fixed;inset:0;pointer-events:none;opacity:0;background:#fff;z-index:6;transition:opacity .35s}
+#muteBtn{position:absolute;top:12px;right:14px;padding:7px 12px;font-size:12px;letter-spacing:2px}
+.end-actions{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
 #vignette{position:fixed;inset:0;pointer-events:none;opacity:.25;background:radial-gradient(ellipse at center,transparent 45%,rgba(0,0,0,.75) 100%);transition:opacity .4s}
 #hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 1px 4px #000}
 #compass{position:absolute;top:12px;left:50%;transform:translateX(-50%);background:rgba(20,16,12,.65);border:1px solid #8a6a3a;padding:6px 18px;border-radius:4px;letter-spacing:2px;font-size:14px}
@@ -23,7 +29,8 @@ button:hover{background:#5a421f}
 #touch{display:flex;position:absolute;left:0;right:0;bottom:12px;justify-content:space-between;align-items:flex-end;pointer-events:none;z-index:4;padding:0 14px;box-sizing:border-box}
 #touch button{pointer-events:auto;width:52px;height:52px;flex:0 0 52px;padding:0;font-size:18px;border-radius:50%;opacity:.9;box-sizing:border-box}
 /* Two 2x2 clusters: 2*52+10 gap = 114px each, 114+114+28 padding = 256px << 430px. No clipping. */
-.tpad,.tact{display:grid;grid-template-columns:repeat(2,52px);gap:10px;align-items:center}
+.tpad{display:grid;grid-template-columns:repeat(2,52px);gap:10px;align-items:center}
+.tact{display:grid;grid-template-columns:repeat(3,52px);gap:10px;align-items:center}
 @media(pointer:coarse) and (min-width:601px){#touch{display:flex}}} 
 #compass{display:flex;align-items:center;gap:12px;min-width:220px}
 #compassPips{position:relative;flex:1;height:10px;min-width:140px}
@@ -48,10 +55,12 @@ button:hover{background:#5a421f}
 #audit{margin:8px 0 18px;font-family:ui-monospace,Consolas,monospace;font-size:14px;line-height:1.5;color:#ffd28a;background:rgba(12,10,8,.7);border:1px solid #8a6a3a;padding:14px 18px;text-align:left;white-space:pre}
 #touchHint{display:none}
 @media(max-width:600px){
-  #compass{min-width:0;gap:8px;padding:5px 10px}
-  #compassPips{min-width:90px}
-  #radioBanner{top:52px;font-size:12px;padding:6px 10px}
-  #bottles{bottom:140px;right:150px;font-size:12px;padding:5px 9px}
+  #compass{min-width:0;gap:8px;padding:5px 10px;white-space:nowrap;font-size:11px;top:10px}
+  #compassPips{min-width:72px}
+  #radioBanner{top:56px;font-size:12px;padding:6px 10px}
+  #objective{bottom:164px;right:10px}
+  #bottles{bottom:164px;right:112px;font-size:12px;padding:7px 9px}
+  #muteBtn{top:46px;right:10px;padding:4px 8px;font-size:10px}
   #tuning{top:32%;font-size:13px;max-width:92vw}
-  #touchHint{display:block;position:absolute;left:50%;bottom:80px;transform:translateX(-50%);width:164px;font-size:11px;line-height:1.4;text-align:center;color:#ffe6b8;background:rgba(10,8,6,.82);border:1px solid #8a6a3a;padding:5px 8px;border-radius:4px;z-index:4}
+  #touchHint{display:block;position:absolute;left:50%;bottom:132px;transform:translateX(-50%);width:auto;max-width:94vw;white-space:nowrap;font-size:10px;line-height:1.2;text-align:center;color:#ffe6b8;background:rgba(10,8,6,.82);border:1px solid #8a6a3a;padding:4px 9px;border-radius:4px;z-index:4}
 }

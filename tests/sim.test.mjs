@@ -179,10 +179,20 @@ t('compass bearings: 0 ahead, +-90 sides; closestCall + reset', () => {
   g.step(0.1, {}); assert.ok(g.stats.closestCall <= 10.5, `closestCall=${g.stats.closestCall}`);
   tuneRelay(g, g.city.relays[0]); g.throwDecoy();
   g.restart();
-  assert.deepEqual(g.stats, { timeSurvived: 0, closestCall: 999, breathHolds: 0, gasps: 0, decoysThrown: 0, relaysActivated: 0 });
+  assert.deepEqual(g.stats, { timeSurvived: 0, closestCall: 999, breathHolds: 0, gasps: 0, decoysThrown: 0, relaysActivated: 0, logsFound: 0 });
   assert.equal(g.phase, 0); assert.equal(g.player.decoys, 3); assert.equal(g.player.breath, 100);
   assert.equal(g.bottles.length, 0); assert.equal(g.lastShatter, null); assert.equal(g.radioTranscript, null);
   assert.equal(g.city.relays.filter((r) => r.active).length, 0);
+});
+t('Field Tape Log pickup: +1 decoy, lore, stats.logsFound, no re-collect', () => {
+  const g = mkGame();
+  assert.equal(g.city.logs.length, 4); assert.equal(g.city.flares.length, 3);
+  assert.ok(g.city.logs.every((l) => g.city.buildings.every((b) => Math.hypot(l.x - b.x, l.z - b.z) > 9)), 'logs clear of buildings');
+  const log = g.city.logs[0]; g.setPlayerPose(log.x, log.z, 0);
+  const r = g.interact(); assert.equal(r.kind, 'log'); assert.equal(r.id, log.id);
+  assert.equal(log.collected, true); assert.equal(g.player.decoys, 4); assert.equal(g.stats.logsFound, 1);
+  assert.ok(g.radioTranscript && g.radioTranscript.length > 5);
+  assert.equal(g.interact(), null, 'collected log no longer interactable');
 });
 t('snapshot exposes gen-5 fields', () => {
   const g = mkGame(); const s = g.snapshot();

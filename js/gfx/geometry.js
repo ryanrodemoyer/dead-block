@@ -6,9 +6,15 @@ function quad(g, a, b, c, d, n, color, type) {
   for (const v of [a, b, c, d]) { g.pos.push(...v); g.norm.push(...n); g.col.push(...color); g.type.push(type); }
   g.idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
 }
-// Flat dark contact-shadow decal (type 8, unlit in shader) — grounds props, never a box.
+// Soft radial contact-shadow decal (type 9): vLocal is overwritten with
+// normalised footprint coords (-1..1) so the shader can feather alpha radially.
 export function addShadow(g, cx, cz, w, d) {
-  quad(g, [cx - w / 2, 0.03, cz + d / 2], [cx + w / 2, 0.03, cz + d / 2], [cx + w / 2, 0.03, cz - d / 2], [cx - w / 2, 0.03, cz - d / 2], [0, 1, 0], [0.03, 0.03, 0.03], 8);
+  const o = g.pos.length / 3;
+  quad(g, [cx - w / 2, 0.03, cz + d / 2], [cx + w / 2, 0.03, cz + d / 2], [cx + w / 2, 0.03, cz - d / 2], [cx - w / 2, 0.03, cz - d / 2], [0, 1, 0], [0.03, 0.03, 0.03], 9);
+  // Carry normalised footprint coords (-1..1) in the normal slot (unused for type 9);
+  // aPos must stay real so the model matrix places the quad correctly.
+  const lx = [-1, 1, 1, -1], lz = [1, 1, -1, -1];
+  for (let i = 0; i < 4; i++) { g.norm[(o + i) * 3] = lx[i]; g.norm[(o + i) * 3 + 2] = lz[i]; }
 }
 export function addBox(g, cx, cy, cz, w, h, d, color, type = 1) {
   const x0 = cx - w / 2, x1 = cx + w / 2, y0 = cy - h / 2, y1 = cy + h / 2, z0 = cz - d / 2, z1 = cz + d / 2;
@@ -109,6 +115,12 @@ export function cityGeometry(city) {
     addBox(g, r.x, 10.15, r.z, 0.45, 0.45, 0.45, [1, 0.62, 0.22], 4); // pulsing amber beacon (type 4)
     addBox(g, r.x, 10.6, r.z, 0.06, 0.4, 0.06, [0.2, 0.2, 0.2], 2); // tip
   }
+  for (const f of city.flares || []) {
+    addShadow(g, f.x, f.z, 1.4, 1.4);
+    addBox(g, f.x, 0.28, f.z, 0.7, 0.56, 0.7, [0.16, 0.13, 0.11], 2); // burn barrel
+    addBox(g, f.x, 0.68, f.z, 0.34, 0.24, 0.34, [1, 0.45, 0.12], 4); // warm flame head
+    addBox(g, f.x, 0.92, f.z, 0.16, 0.3, 0.16, [1, 0.62, 0.22], 6); // flame tip
+  }
   addBox(g, city.extraction.x, 2.2, city.extraction.z, 8, 4.4, 1.2, [0.25, 0.24, 0.22], 1);
   addBox(g, city.extraction.x, 4.8, city.extraction.z, 8.4, 0.5, 1.6, [0.9, 0.4, 0.1], 6);
   addBox(g, 0, 30, 0, 500, 160, 500, [0.2, 0.18, 0.16], 3); // sky dome
@@ -131,6 +143,17 @@ export function hunterGeometry() {
   addBox(g, 0, 2.62, -0.02, 0.27, 0.4, 0.26, [0.05, 0.05, 0.06], 7); // tall narrow head
   addBox(g, 0, 2.82, -0.14, 0.38, 0.06, 0.22, dark, 7); // brim
   for (const s of [-1, 1]) addBox(g, s * 0.065, 2.64, -0.16, 0.055, 0.03, 0.03, [0.85, 0.95, 1.0], 5); // pale eyes
+  return g;
+}
+// Field Tape Log / supply crate: grounded crate + soft amber lantern beacon.
+export function logGeometry() {
+  const g = createGeo();
+  addShadow(g, 0, 0, 1.3, 1.3);
+  addBox(g, 0, 0.3, 0, 0.9, 0.6, 0.9, [0.32, 0.24, 0.16], 2); // crate
+  addBox(g, 0, 0.64, 0, 0.7, 0.1, 0.7, [0.22, 0.17, 0.11], 2); // lid
+  addBox(g, 0, 1.0, 0, 0.08, 0.6, 0.08, [0.1, 0.1, 0.11], 2); // lantern post
+  addBox(g, 0, 1.38, 0, 0.26, 0.3, 0.26, [1, 0.62, 0.22], 4); // amber lantern glow
+  addBox(g, 0, 1.58, 0, 0.34, 0.06, 0.34, [0.1, 0.1, 0.11], 2); // cap
   return g;
 }
 // Grounded survivor: muted skin/jacket, distinct proportions, type 7.

@@ -3,15 +3,15 @@ export const WORLD_VS = `#version 300 es
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNorm;
 layout(location=2) in vec3 aColor; layout(location=3) in float aType;
 uniform mat4 uProj, uView, uModel; uniform float uTime;
-out vec3 vWorld, vNorm, vColor; out float vType; out vec3 vLocal;
+out vec3 vWorld, vNorm, vColor; out float vType; out vec3 vLocal; out vec2 vShadow;
 void main(){
   vec4 wp = uModel * vec4(aPos,1.0);
-  vWorld = wp.xyz; vLocal = aPos; vNorm = mat3(uModel) * aNorm; vColor = aColor; vType = aType;
+  vWorld = wp.xyz; vLocal = aPos; vNorm = mat3(uModel) * aNorm; vShadow = aNorm.xz; vColor = aColor; vType = aType;
   gl_Position = uProj * uView * wp;
 }`;
 export const WORLD_FS = `#version 300 es
 precision highp float;
-in vec3 vWorld, vNorm, vColor; in float vType; in vec3 vLocal;
+in vec3 vWorld, vNorm, vColor; in float vType; in vec3 vLocal; in vec2 vShadow;
 out vec4 frag;
 uniform vec3 uCam; uniform float uTime, uDread;
 uniform vec3 uFlashPos, uFlashDir; uniform float uFlashOn;
@@ -66,7 +66,10 @@ void main(){
     base = vec3(1.0,0.62,0.22) * (1.4 + 0.35*sin(uTime*9.0 + vWorld.x*3.1));
   } else if(vType < 5.5){ // Hunter eyes: pale glow (kept modest)
     base = vec3(0.85,0.95,1.0) * 1.4;
-  } else if(vType > 7.5){ // contact-shadow decal: flat dark, unlit (never a brown box)
+  } else if(vType > 8.5){ // soft radial contact shadow: feather from dark centre to asphalt at edges (vLocal = normalised footprint)
+    float falloff = smoothstep(1.0, 0.4, length(vShadow));
+    base = mix(vec3(0.16, 0.15, 0.15), vec3(0.02), falloff);
+  } else if(vType > 7.5){ // legacy flat contact-shadow decal
     base = vec3(0.02);
   } else if(vType > 6.5){ // characters: no facade/rust/window patterns, muted only
     base = vColor * (0.85 + 0.3*noise(vWorld.xz*6.0 + vWorld.y*4.0));
@@ -97,7 +100,14 @@ void main(){
   float fog = 1.0 - exp(-dist*dist*0.00045);
   vec3 fogCol = vec3(0.36,0.28,0.2);
   col = mix(col, fogCol, clamp(fog + uDread*0.08, 0.0, 0.92));
-  frag = vec4(col, 1.0);
+  float alpha = 1.0;
+  if(vType >= 7.5){
+    float sr = length(vShadow);
+    alpha = (1.0 - smoothstep(0.15, 0.98, sr)) * 0.62;
+    if(alpha <= 0.01) discard;
+    col = vec3(0.02, 0.015, 0.012);
+  }
+  frag = vec4(col, alpha);
 }`;
 export const PARTICLE_VS = `#version 300 es
 layout(location=0) in vec3 aPos; layout(location=1) in float aSeed;
