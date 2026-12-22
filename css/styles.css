@@ -16,9 +16,10 @@ html,body,#hud,#touch,#touch button,button{user-select:none;-webkit-user-select:
 #radarWrap.danger{border-color:rgba(255,74,58,.85);box-shadow:0 0 16px rgba(255,74,58,.55),0 2px 12px rgba(0,0,0,.55)}
 #radar{display:block;width:100%;height:100%}
 #radarTimer{position:absolute;left:6px;bottom:6px;background:rgba(255,40,20,.85);color:#fff;font-size:11px;font-weight:bold;letter-spacing:1px;padding:2px 6px;border-radius:8px;display:none}
-#radarRange{position:absolute;right:6px;bottom:6px;background:rgba(12,10,8,.75);color:#ffd28a;font-size:11px;padding:2px 6px;border-radius:8px;border:1px solid rgba(255,207,138,.35)}
+#radarRange{position:absolute;right:6px;bottom:6px;background:rgba(12,10,8,.75);color:#ffd28a;font-size:11px;padding:2px 6px;border-radius:8px;border:1px solid rgba(255,207,138,.35);display:none}
 #radarRange.danger{color:#ff6a4d;border-color:rgba(255,74,58,.7)}
-#radarTarget{position:absolute;top:154px;left:14px;font-family:ui-monospace,Consolas,monospace;font-size:10px;letter-spacing:1px;padding:2px 6px;border-radius:3px;background:rgba(12,10,8,.75);color:#ffb85c;border:1px solid rgba(255,184,92,.45);display:none}
+#radarTarget{position:absolute;top:154px;left:14px;font-family:ui-monospace,Consolas,monospace;font-size:10px;letter-spacing:1px;padding:2px 6px;border-radius:3px;background:rgba(12,10,8,.75);color:#ffb85c;border:1px solid rgba(255,184,92,.45);display:none;align-items:center;gap:5px;line-height:1}
+.relay-icon-sm,.gate-icon-sm{display:block;flex:0 0 auto}
 #radarTarget.gate{color:#c8f0c8;border-color:rgba(200,240,200,.45)}
 #stats{position:absolute;left:14px;bottom:14px;background:rgba(20,16,12,.65);border:1px solid #8a6a3a;padding:7px 11px;border-radius:8px;min-width:118px;width:fit-content;display:flex;flex-direction:column;gap:6px}
 #statsTop{display:flex;flex-direction:row;justify-content:space-between;align-items:center;gap:14px}

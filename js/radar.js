@@ -1,6 +1,7 @@
 // Condensed fuzzy radar (gen-17): heading-up, 75 m, MW2-style Auditor cloud.
 // Pure canvas rendering driven from UI.update(game); zero dependencies.
 import { hunterDanger, AUDITOR_ALERT_DIST } from './sim/thriller.js';
+import { relayIconSmall, gateIconSmall } from './icons.js';
 const RANGE = 75;
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -19,7 +20,7 @@ export class Radar {
     this.rangeEl = document.getElementById('radarRange');
     this.targetEl = document.getElementById('radarTarget');
     this._last = null; this._lastRefresh = -9; this._prevSweep = null;
-    this._rangeText = ''; this._timerText = ''; this._targetText = null; this._targetGate = false;
+    this._rangeText = ''; this._rangeDanger = null; this._timerText = ''; this._targetKey = null;
   }
   // Project a world offset into heading-up screen coords (CSS px, origin = centre).
   _proj(dx, dz, yaw, R) {
@@ -122,23 +123,31 @@ export class Radar {
     // --- Player triangle ---
     ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(cx, cy - 8); ctx.lineTo(cx - 5, cy + 6); ctx.lineTo(cx + 5, cy + 6); ctx.closePath(); ctx.fill();
     ctx.restore();
-    // --- Badges ---
-    const rangeTxt = danger ? `~${Math.round(dist)}m` : '75m';
-    if (this.rangeEl && this._rangeText !== rangeTxt) { this.rangeEl.textContent = rangeTxt; this.rangeEl.classList.toggle('danger', danger); this._rangeText = rangeTxt; }
-    // --- Target distance badge (folded-in compass readout): nearest inactive relay, else GATE when unlocked ---
-    let targetTxt = '', targetGate = false;
+    // --- Badges: range pill only in danger (threat distance to The Auditor); hidden when calm ---
+    const rangeTxt = `~${Math.round(dist)}m`;
+    if (this.rangeEl && (this._rangeText !== rangeTxt || this._rangeDanger !== danger)) {
+      this.rangeEl.textContent = rangeTxt;
+      this.rangeEl.classList.toggle('danger', danger);
+      this.rangeEl.style.display = danger ? 'block' : 'none';
+      this._rangeText = rangeTxt; this._rangeDanger = danger;
+    }
+    // --- Target badge: icon + distance — nearest inactive relay, else extraction gate when unlocked ---
+    let targetKey = '', targetHtml = '', targetLabel = '', targetGate = false;
     const pending = (game.city?.relays || []).filter((r) => !r.active);
     if (pending.length) {
       const near = pending.reduce((a, b) => Math.hypot(b.x - p.x, b.z - p.z) < Math.hypot(a.x - p.x, a.z - p.z) ? b : a);
-      targetTxt = `RELAY ${Math.round(Math.hypot(near.x - p.x, near.z - p.z))}m`;
+      const d = Math.round(Math.hypot(near.x - p.x, near.z - p.z));
+      targetKey = `relay:${d}`; targetHtml = `${relayIconSmall()}<span>${d}m</span>`; targetLabel = `Nearest relay ${d}m`;
     } else if (game.extractionUnlocked && game.city?.extraction) {
-      targetTxt = `GATE ${Math.round(Math.hypot(game.city.extraction.x - p.x, game.city.extraction.z - p.z))}m`; targetGate = true;
+      const d = Math.round(Math.hypot(game.city.extraction.x - p.x, game.city.extraction.z - p.z));
+      targetGate = true; targetKey = `gate:${d}`; targetHtml = `${gateIconSmall()}<span>${d}m</span>`; targetLabel = `Extraction gate ${d}m`;
     }
-    if (this.targetEl && (this._targetText !== targetTxt || this._targetGate !== targetGate)) {
-      this.targetEl.textContent = targetTxt;
+    if (this.targetEl && this._targetKey !== targetKey) {
+      this.targetEl.innerHTML = targetHtml;
       this.targetEl.classList.toggle('gate', targetGate);
-      this.targetEl.style.display = targetTxt ? 'block' : 'none';
-      this._targetText = targetTxt; this._targetGate = targetGate;
+      this.targetEl.setAttribute('aria-label', targetLabel);
+      this.targetEl.style.display = targetKey ? 'inline-flex' : 'none';
+      this._targetKey = targetKey;
     }
     const showTimer = game.extractionTimer !== null && game.extractionTimer !== undefined && game.state === 'playing';
     const timerTxt = showTimer ? fmt(Math.max(0, Math.ceil(game.extractionTimer))) : '';

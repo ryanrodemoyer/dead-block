@@ -16,6 +16,15 @@ export function relayIcon(on) {
   return `<svg class="relay-icon${on ? ' on' : ''}" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="${stroke}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${beacon}<path d="M12 6 6.5 21M12 6l5.5 15M9 14h6M7.8 18.2h8.4M12 6v15"/><path d="M8.6 10.4a4.6 4.6 0 0 1 6.8 0M10.4 8.2a2.6 2.6 0 0 1 3.2 0" opacity="${on ? '1' : '0.55'}"/></svg>`;
 }
 
+// Compact ~13px variants for the radar target badge (same geometry as above).
+export function relayIconSmall() {
+  return `<svg class="relay-icon-sm" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="${AMBER}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="4" r="2" fill="${AMBER}" stroke="${AMBER}"/><path d="M12 6 6.5 21M12 6l5.5 15M9 14h6M7.8 18.2h8.4M12 6v15"/><path d="M8.6 10.4a4.6 4.6 0 0 1 6.8 0M10.4 8.2a2.6 2.6 0 0 1 3.2 0"/></svg>`;
+}
+
+export function gateIconSmall() {
+  return `<svg class="gate-icon-sm" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="${GREEN}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V4M20 21V4M4 4h16"/><path d="M4 4l6 17M20 4l-6 17" opacity="0.85"/><path d="M7.5 21h9" opacity="0.6"/></svg>`;
+}
+
 // Open gate: two posts, top beam, panels swung outward. Pale green.
 export function gateIcon() {
   return `<svg class="gate-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="${GREEN}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V4M20 21V4M4 4h16"/><path d="M4 4l6 17M20 4l-6 17" opacity="0.85"/><path d="M7.5 21h9" opacity="0.6"/></svg>`;
