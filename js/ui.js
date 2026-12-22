@@ -1,6 +1,7 @@
 // HUD / overlays binding. Pure DOM, no game logic.
 import { compassData, bearingTo } from './sim/thriller.js';
 import { Radar } from './radar.js';
+import { relaysHtml, bottlesHtml } from './icons.js';
 const $ = (id) => document.getElementById(id);
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 export class UI {
@@ -23,6 +24,7 @@ export class UI {
       $('muteBtn').textContent = on ? 'AUDIO ON' : 'AUDIO OFF';
     });
     $('resumeBtn')?.addEventListener('click', () => hooks.resume());
+    this._relayKey = null; this._bottlesKey = null;
     this.els = { hud: $('hud'), bpm: $('bpm'), stamina: $('staminaFill'), noise: $('noiseTag'), objective: $('objective'), bottles: $('bottles'),
       prompt: $('prompt'), dialogue: $('dialogue'), speaker: $('speaker'), line: $('line'), message: $('message'),
       compass: $('compass'), compassLabel: $('compassLabel'), pips: $('compassPips'), gateCountdown: $('gateCountdown'), vignette: $('vignette'), title: $('title'),
@@ -59,8 +61,10 @@ export class UI {
     e.stamina.style.width = `${p.stamina}%`;
     e.noise.textContent = p.hidden ? 'HIDDEN' : p.noise > 0.8 ? 'LOUD' : p.noise > 0.3 ? 'QUIET' : 'SILENT';
     e.noise.classList.toggle('loud', p.noise > 0.8);
-    e.objective.textContent = `Relays ${game.city.relays.filter((r) => r.active).length}/3${game.extractionUnlocked ? ' — Gate open' : ''}`;
-    e.bottles.textContent = `Bottles ${p.decoys}`;
+    const relayCount = game.city.relays.filter((r) => r.active).length;
+    const relayKey = `${relayCount}:${!!game.extractionUnlocked}`;
+    if (relayKey !== this._relayKey) { this._relayKey = relayKey; e.objective.innerHTML = relaysHtml(relayCount, !!game.extractionUnlocked); e.objective.setAttribute('aria-label', `Relays ${relayCount} of 3`); e.objective.dataset.relays = String(relayCount); }
+    if (p.decoys !== this._bottlesKey) { this._bottlesKey = p.decoys; e.bottles.innerHTML = bottlesHtml(p.decoys); e.bottles.setAttribute('aria-label', `Bottles ${p.decoys}`); e.bottles.dataset.bottles = String(p.decoys); }
     const pr = playing ? game.prompt() : null;
     e.prompt.textContent = pr ? pr.label : ''; e.prompt.style.visibility = pr ? 'visible' : 'hidden';
     if (playing && game.activeDialogue) { e.dialogue.style.display = 'flex'; e.speaker.textContent = game.activeDialogue.speaker; e.line.textContent = game.activeDialogue.line; }
