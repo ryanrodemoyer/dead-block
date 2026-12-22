@@ -1,7 +1,7 @@
 // HUD / overlays binding. Pure DOM, no game logic.
 import { bearingTo } from './sim/thriller.js';
 import { Radar } from './radar.js';
-import { relaysHtml, bottlesHtml } from './icons.js';
+import { relaysHtml, bottlesHtml, speakerIcon, heartIcon, noiseIcon, breathIcon } from './icons.js';
 const $ = (id) => document.getElementById(id);
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 export class UI {
@@ -19,9 +19,15 @@ export class UI {
       }
       btn.textContent = 'COPIED!'; setTimeout(() => { btn.textContent = 'COPY REPORT'; }, 1500);
     });
-    $('muteBtn')?.addEventListener('click', () => {
+    const muteBtn = $('muteBtn');
+    if (muteBtn) { muteBtn.innerHTML = speakerIcon(false); muteBtn.setAttribute('aria-label', 'Mute audio'); muteBtn.setAttribute('aria-pressed', 'false'); muteBtn.classList.remove('muted'); }
+    muteBtn?.addEventListener('click', () => {
       const on = hooks.toggleMute ? hooks.toggleMute() : true;
-      $('muteBtn').textContent = on ? 'AUDIO ON' : 'AUDIO OFF';
+      const muted = !on;
+      muteBtn.innerHTML = speakerIcon(muted);
+      muteBtn.setAttribute('aria-label', muted ? 'Unmute audio' : 'Mute audio');
+      muteBtn.setAttribute('aria-pressed', String(muted));
+      muteBtn.classList.toggle('muted', muted);
     });
     $('resumeBtn')?.addEventListener('click', () => hooks.resume());
     this._relayKey = null; this._bottlesKey = null;
@@ -30,7 +36,7 @@ export class UI {
       gateCountdown: $('gateCountdown'), vignette: $('vignette'), title: $('title'),
       end: $('end'), endTitle: $('endTitle'), endText: $('endText'), pause: $('pause'), tuning: $('tuning'),
       tuningFill: $('tuningFill'), tuningPct: $('tuningPct'), breathBar: $('breathBar'), breathFill: $('breathFill'),
-      breathLabel: $('breathLabel'), radio: $('radioBanner'), audit: $('audit') };
+      bpmValue: $('bpmValue'), bpmIcon: $('bpmIcon'), breathIcon: $('breathIcon'), radio: $('radioBanner'), audit: $('audit') }; this._noiseKey = null;
   }
   audit(game) {
     const s = game.stats, end = game.state === 'captured' ? 'CAUGHT' : 'ESCAPED';
@@ -57,9 +63,16 @@ export class UI {
   update(game) {
     const p = game.player, e = this.els, playing = game.state === 'playing', ended = !playing && (game.state === 'captured' || game.state === 'escaped');
     if (!playing) this._radioKey = null;
-    e.bpm.textContent = `${p.bpm} BPM`;
+    if (e.bpmIcon && !e.bpmIcon.firstChild) e.bpmIcon.innerHTML = heartIcon();
+    if (e.breathIcon && !e.breathIcon.firstChild) e.breathIcon.innerHTML = breathIcon();
+    e.bpmValue.textContent = String(p.bpm);
+    e.bpm.setAttribute('aria-label', `${p.bpm} BPM`);
+    e.bpm.style.setProperty('--pulse-dur', `${(60 / Math.max(1, p.bpm)).toFixed(3)}s`);
     e.stamina.style.width = `${p.stamina}%`;
-    e.noise.textContent = p.hidden ? 'HIDDEN' : p.noise > 0.8 ? 'LOUD' : p.noise > 0.3 ? 'QUIET' : 'SILENT';
+    const noiseLabel = p.hidden ? 'Hidden' : p.noise > 0.8 ? 'Loud' : p.noise > 0.3 ? 'Quiet' : 'Silent';
+    const noiseLevel = p.hidden ? 0 : p.noise > 0.8 ? 3 : p.noise > 0.3 ? 2 : 1;
+    const noiseKey = `${noiseLabel}:${noiseLevel}`;
+    if (noiseKey !== this._noiseKey) { this._noiseKey = noiseKey; e.noise.innerHTML = noiseIcon(noiseLevel, !!p.hidden); e.noise.setAttribute('aria-label', noiseLabel); }
     e.noise.classList.toggle('loud', p.noise > 0.8);
     const relayCount = game.city.relays.filter((r) => r.active).length;
     const relayKey = `${relayCount}:${!!game.extractionUnlocked}`;
@@ -94,8 +107,8 @@ export class UI {
     else e.tuning.style.visibility = 'hidden';
     // Breath meter under BPM/stamina.
     const showBreath = playing && (p.holdingBreath || p.breath < 99 || p.breathExhausted);
-    e.breathBar.style.display = showBreath ? 'block' : 'none';
-    if (showBreath) { e.breathFill.style.width = `${Math.round(p.breath)}%`; e.breathLabel.textContent = p.breathExhausted ? 'GASP!' : p.holdingBreath ? 'BREATH · HOLDING' : 'BREATH'; e.breathBar.classList.toggle('holding', p.holdingBreath && !p.breathExhausted); e.breathBar.classList.toggle('exhausted', p.breathExhausted); }
+    e.breathBar.style.display = showBreath ? 'flex' : 'none';
+    if (showBreath) { e.breathFill.style.width = `${Math.round(p.breath)}%`; e.breathBar.setAttribute('aria-label', p.breathExhausted ? 'Breath exhausted' : p.holdingBreath ? 'Breath holding' : 'Breath'); e.breathBar.classList.toggle('holding', p.holdingBreath && !p.breathExhausted); e.breathBar.classList.toggle('exhausted', p.breathExhausted); }
     // Radio transcript banner.
     if (playing && game.radioTranscript && this._radioKey !== game.radioTranscript) { this._radioKey = game.radioTranscript; this._radioAt = Date.now(); }
     const showRadio = playing && this._radioKey && Date.now() - this._radioAt <= 6000;
