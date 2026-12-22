@@ -97,9 +97,11 @@ export class UI {
     const hd = Math.hypot(game.hunter.x - p.x, game.hunter.z - p.z);
     const edgeEl = { L: $('edgeL'), R: $('edgeR') };
     if (hd < 40 && playing) {
-      const side = bearingTo(game, game.hunter.x, game.hunter.z) < 0 ? 'L' : 'R';
+      // Balanced blend: sin(bearing) goes -1 (far left) -> 0 (dead ahead) -> +1 (far right),
+      // so a head-on Auditor glows BOTH edges symmetrically instead of 100% right.
       const pulse = (1 - hd / 40) * (0.55 + 0.35 * Math.sin(game.time * 6));
-      edgeEl[side].style.opacity = pulse.toFixed(2); edgeEl[side === 'L' ? 'R' : 'L'].style.opacity = '0';
+      const wR = 0.5 + 0.5 * Math.sin(bearingTo(game, game.hunter.x, game.hunter.z) * Math.PI / 180);
+      edgeEl.R.style.opacity = (pulse * wR).toFixed(2); edgeEl.L.style.opacity = (pulse * (1 - wR)).toFixed(2);
     } else { edgeEl.L.style.opacity = '0'; edgeEl.R.style.opacity = '0'; }
     // Tuning ring/bar (center screen).
     const tun = game.tuning;

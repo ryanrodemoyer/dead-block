@@ -77,6 +77,28 @@ async function main() {
   // so no bottle sits between the camera and the Hunter's face/chest; restore yaw 0.
   await cdp.eval(`__DEAD_BLOCK__.setFlashlight(true); __DEAD_BLOCK__.setPlayerPose(0, 84, 0, 0); __DEAD_BLOCK__.setHunterState('HUNT', 0, 70); __DEAD_BLOCK__.stepSim(0.1, 2, {holdBreath:true}); __DEAD_BLOCK__.setPlayerPose(0, 84, 0.5, 0); __DEAD_BLOCK__.throwDecoy(); __DEAD_BLOCK__.setPlayerPose(0, 84, 0, 0); __DEAD_BLOCK__.stepSim(0.1, 9, {holdBreath:true});`);
   await sleep(180); await cdp.shot(join(OUT, '04-hunter.png'));
+  // 07 Clerk: park the Hunter far away, then stand ~10 m in front of the active
+  // Clerk (spotters[0], via telemetry — no setSpotterState exposed) looking back
+  // at its lens + ground sweep cone.
+  const spot = (await cdp.eval('__DEAD_BLOCK__.getTelemetry()')).spotters[0];
+  if (spot?.active) {
+    const fx = Math.sin(spot.yaw), fz = -Math.cos(spot.yaw), rx = -fz, rz = fx; // facing + right
+    const relays = (await cdp.eval('__DEAD_BLOCK__.getLandmarks()')).relays || [];
+    const segClear = (px, pz) => relays.every((r) => { // distance relay->segment camera->Clerk >= 2.5m
+      const dx = spot.x - px, dz = spot.z - pz, len2 = dx * dx + dz * dz;
+      const t = len2 ? Math.min(1, Math.max(0, ((r.x - px) * dx + (r.z - pz) * dz) / len2)) : 0;
+      return Math.hypot(r.x - (px + dx * t), r.z - (pz + dz * t)) >= 2.5;
+    });
+    // Prefer 9m straight ahead on the Clerk's sightline; nudge laterally / to
+    // 8 or 10m only if a relay terminal would sit between camera and Clerk.
+    let px = spot.x + fx * 9, pz = spot.z + fz * 9;
+    outer: for (const d of [9, 8, 10]) for (const lat of [0, -1.5, 1.5, -3, 3]) {
+      if (segClear(spot.x + fx * d + rx * lat, spot.z + fz * d + rz * lat)) { px = spot.x + fx * d + rx * lat; pz = spot.z + fz * d + rz * lat; break outer; }
+    }
+    const lookYaw = Math.atan2(spot.x - px, -(spot.z - pz)); // yaw whose forward (-sin? see viewMat) points at Clerk: forward=(sin, -cos)
+    await cdp.eval(`__DEAD_BLOCK__.setHunterState('PATROL', 0, 104); __DEAD_BLOCK__.setFlashlight(true); __DEAD_BLOCK__.setPlayerPose(${px}, ${pz}, ${lookYaw}, 0); __DEAD_BLOCK__.stepSim(0.1, 1);`);
+    await sleep(180); await cdp.shot(join(OUT, '07-clerk.png'));
+  }
   // Video: 16 continuous first-person frames turning/moving north
   const framesDir = join(OUT, 'frames'); mkdirSync(framesDir, { recursive: true });
   for (let i = 0; i < 16; i++) {
@@ -99,7 +121,7 @@ async function main() {
   await cdp.shot(join(OUT, '06-mobile-landscape.png'));
   const telemetry = await cdp.eval('__DEAD_BLOCK__.getTelemetry()');
   const canvasInfo = await cdp.eval(`(()=>{const c=document.querySelector('canvas'); return {width:c.width,height:c.height,webgl2:!!c.getContext};})()`);
-  const shots = ['01-title.png', '02-street.png', '03-npc.png', '04-hunter.png', '05-mobile.png', '06-mobile-landscape.png'].map((f) => ({ file: f, exists: existsSync(join(OUT, f)) }));
+  const shots = ['01-title.png', '02-street.png', '03-npc.png', '04-hunter.png', '07-clerk.png', '05-mobile.png', '06-mobile-landscape.png'].map((f) => ({ file: f, exists: existsSync(join(OUT, f)) }));
   const video = { file: 'gameplay.mp4', exists: existsSync(join(OUT, 'gameplay.mp4')) };
   const pass = shots.every((s) => s.exists) && video.exists && consoleErrors.length === 0 && telemetry.errorCount === 0 && !!telemetry;
   const metrics = { api: true, canvas: canvasInfo, telemetry, consoleErrors, errorCount: telemetry.errorCount, screenshots: shots, video, pass };

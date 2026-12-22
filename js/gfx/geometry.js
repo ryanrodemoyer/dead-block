@@ -151,11 +151,18 @@ export function hunterGeometry() {
   }
   addBox(g, 0, 1.45, 0.03, 0.52, 0.8, 0.34, coat, 7); // flared coat skirt
   addBox(g, 0, 1.95, 0.02, 0.44, 0.6, 0.3, coat, 7); // narrow hunched torso
+  // Broader, tapered shoulders: wide shoulder bar narrowing into the torso,
+  // with a raised coat collar framing the head.
+  addBox(g, 0, 2.24, 0.02, 0.72, 0.16, 0.36, coat, 7); // broad shoulder bar
+  for (const s of [-1, 1]) addBox(g, s * 0.34, 2.2, 0.02, 0.1, 0.22, 0.32, coat, 7); // tapered shoulder caps
+  addBox(g, 0, 2.36, 0.02, 0.4, 0.14, 0.34, dark, 7); // coat collar
+  addBox(g, 0, 2.28, -0.14, 0.32, 0.1, 0.08, dark, 7); // collar front point
   addBox(g, 0, 2.28, 0, 0.12, 0.26, 0.12, dark, 7); // slender neck
   addBox(g, 0, 2.58, 0.02, 0.34, 0.5, 0.32, dark, 7); // hood
   addBox(g, 0, 2.62, -0.02, 0.27, 0.4, 0.26, [0.05, 0.05, 0.06], 7); // tall narrow head
-  addBox(g, 0, 2.82, -0.14, 0.38, 0.06, 0.22, dark, 7); // brim
-  for (const s of [-1, 1]) addBox(g, s * 0.065, 2.64, -0.16, 0.055, 0.03, 0.03, [0.85, 0.95, 1.0], 5); // pale eyes
+  addBox(g, 0, 2.82, -0.14, 0.46, 0.07, 0.3, dark, 7); // wide hat brim
+  addBox(g, 0, 2.88, -0.05, 0.3, 0.08, 0.26, dark, 7); // hat crown
+  for (const s of [-1, 1]) addBox(g, s * 0.065, 2.64, -0.16, 0.07, 0.045, 0.035, [1.0, 1.0, 1.0], 5); // brighter pale pinhole eyes
   return g;
 }
 // Field Tape Log / supply crate: grounded crate + soft amber lantern beacon.
@@ -188,20 +195,14 @@ export function npcGeometry(coat = [0.35, 0.25, 0.15], skin = [0.48, 0.38, 0.3])
 }
 // The Clerk / Spotter: ~1.7m crouched boxy sentinel on spindly tripod legs —
 // deliberately squat/wide vs the tall slender Auditor. Front is -Z (modelMat yaw).
-// Lens + ground sweep-cone are separate buffers so renderer can recolour/pulse
-// the lens by state without rebuilding the body. Cone colours are type-7 (muted,
-// lit) so the wedge reads as a faint ground wash, not a neon slab.
-export function spotterBodyGeometry(coneColor = [0.5, 0.3, 0.07]) {
+// Lens is a separate buffer so renderer can recolour/pulse it by state
+// without rebuilding the body. The sweep cone is a separate translucent
+// buffer (spotterConeGeometry) drawn after the opaque pass — never baked
+// into the body, so it cannot render as a flat opaque wedge.
+export function spotterBodyGeometry() {
   const g = createGeo();
   const dark = [0.05, 0.05, 0.06], hull = [0.16, 0.16, 0.17], trim = [0.28, 0.26, 0.22];
   addShadow(g, 0, 0, 1.3, 1.3);
-  // Sweeping ground cone (half-angle 0.55 rad, 9m) fanned from just ahead of lens.
-  const origin = [0, 0.04, -0.45], pts = [];
-  for (let i = 0; i <= 3; i++) {
-    const a = -0.55 + (i / 3) * 1.1, fx = Math.sin(a), fz = -Math.cos(a);
-    pts.push([fx * 9, 0.04, -0.45 + fz * 9]);
-  }
-  for (let i = 0; i < 3; i++) quad(g, origin, pts[i], pts[i + 1], origin, [0, 1, 0], coneColor, 7);
   // 4 spindly tripod/quad legs + feet (offset hips, thin shafts).
   for (const [lx, lz] of [[-0.32, -0.28], [0.32, -0.28], [-0.3, 0.3], [0.3, 0.3]]) {
     addBox(g, lx, 0.45, lz, 0.09, 0.9, 0.09, dark, 7);
@@ -219,19 +220,44 @@ export function spotterBodyGeometry(coneColor = [0.5, 0.3, 0.07]) {
   addBox(g, 0.24, 1.2, -0.2, 0.1, 0.18, 0.4, dark, 7);
   return g;
 }
+// Translucent ground sweep-cone (flat, y=0.06, 9m, half-angle 0.55 rad).
+// Grid of radial x arc segments so fades are smooth. `fade` (loc 3) encodes
+// radial fraction * edge fraction: 1 at the lens, ->0 at the 9m tip and
+// ->0 at both side edges. The cone shader scales it by uAlphaScale (0.28).
+const smoothstepJS = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+export function spotterConeGeometry(color = [1.0, 0.72, 0.25], length = 9, halfAngle = 0.55) {
+  const RADIAL = 12, ARC = 24, oy = 0.06, oz = -0.45;
+  const pos = [], norm = [], col = [], fade = [], idx = [];
+  for (let i = 0; i <= RADIAL; i++) {
+    const r = i / RADIAL, dist = r * length;
+    for (let j = 0; j <= ARC; j++) {
+      const a = -halfAngle + (j / ARC) * 2 * halfAngle, t = a / halfAngle; // -1..1 across cone
+      pos.push(Math.sin(a) * dist, oy, oz - Math.cos(a) * dist);
+      norm.push(0, 1, 0); col.push(...color);
+      const radialFade = Math.pow(1 - r, 1.6);
+      const edgeFade = smoothstepJS(1.0, 0.55, Math.abs(t)); // 0 at edges, 1 inside |t|<=0.55
+      fade.push(radialFade * edgeFade);
+    }
+  }
+  for (let i = 0; i < RADIAL; i++) for (let j = 0; j < ARC; j++) {
+    const a = i * (ARC + 1) + j, b = a + ARC + 1;
+    idx.push(a, b, a + 1, b, b + 1, a + 1);
+  }
+  return { pos, norm, col, fade, idx };
+}
 // Pivoting optic lens cap (front, -Z): type 6 = shader-forced bright amber;
 // crimson/slate use type 7 so vColor survives (cap 0.55 still reads hot vs body).
 export function spotterLensGeometry(kind = 'amber') {
   const g = createGeo();
   if (kind === 'crimson') {
-    addBox(g, 0, 1.34, -0.42, 0.34, 0.24, 0.12, [1, 0.14, 0.1], 7);
-    addBox(g, 0, 1.34, -0.5, 0.18, 0.12, 0.06, [1, 0.3, 0.22], 7);
+    addBox(g, 0, 1.34, -0.42, 0.38, 0.28, 0.12, [1, 0.18, 0.1], 7);
+    addBox(g, 0, 1.34, -0.5, 0.22, 0.16, 0.06, [1, 0.35, 0.24], 7);
   } else if (kind === 'slate') {
-    addBox(g, 0, 1.34, -0.42, 0.34, 0.24, 0.12, [0.22, 0.25, 0.3], 7);
-    addBox(g, 0, 1.34, -0.5, 0.18, 0.12, 0.06, [0.3, 0.33, 0.38], 7);
-  } else { // amber
-    addBox(g, 0, 1.34, -0.42, 0.34, 0.24, 0.12, [1, 0.62, 0.22], 6);
-    addBox(g, 0, 1.34, -0.5, 0.18, 0.12, 0.06, [1, 0.72, 0.3], 6);
+    addBox(g, 0, 1.34, -0.42, 0.38, 0.28, 0.12, [0.3, 0.34, 0.4], 7);
+    addBox(g, 0, 1.34, -0.5, 0.22, 0.16, 0.06, [0.42, 0.46, 0.52], 7);
+  } else { // amber: type 6 = shader-forced emissive, so it pops through dusk fog
+    addBox(g, 0, 1.34, -0.42, 0.38, 0.28, 0.12, [1, 0.62, 0.22], 6);
+    addBox(g, 0, 1.34, -0.5, 0.22, 0.16, 0.06, [1, 0.72, 0.3], 6);
   }
   return g;
 }

@@ -113,6 +113,19 @@ void main(){
   }
   frag = vec4(col, alpha);
 }`;
+// Spotter sweep cone: unlit additive-friendly translucent wash. vFade
+// (radial * edge, 0..1 from spotterConeGeometry) scaled by uAlphaScale
+// (~0.28 near lens -> 0 at tip / side edges).
+export const CONE_VS = `#version 300 es
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNorm;
+layout(location=2) in vec3 aColor; layout(location=3) in float aFade;
+uniform mat4 uProj, uView, uModel;
+out vec3 vColor; out float vFade;
+void main(){ vColor = aColor; vFade = aFade; gl_Position = uProj * uView * uModel * vec4(aPos, 1.0); }`;
+export const CONE_FS = `#version 300 es
+precision highp float; in vec3 vColor; in float vFade; out vec4 frag;
+uniform float uAlphaScale;
+void main(){ float a = vFade * uAlphaScale; if(a <= 0.003) discard; frag = vec4(vColor, a); }`;
 export const PARTICLE_VS = `#version 300 es
 layout(location=0) in vec3 aPos; layout(location=1) in float aSeed;
 uniform mat4 uProj, uView; uniform float uTime;

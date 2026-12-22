@@ -1,6 +1,6 @@
 // Raw WebGL2 renderer: static city + instanced-model characters + ash particles.
-import { WORLD_VS, WORLD_FS, PARTICLE_VS, PARTICLE_FS } from './shaders.js';
-import { groundGeometry, cityGeometry, hunterGeometry, npcGeometry, particleGeometry, bottleGeometry, shatterGeometry, logGeometry, spotterBodyGeometry, spotterLensGeometry } from './geometry.js';
+import { WORLD_VS, WORLD_FS, PARTICLE_VS, PARTICLE_FS, CONE_VS, CONE_FS } from './shaders.js';
+import { groundGeometry, cityGeometry, hunterGeometry, npcGeometry, particleGeometry, bottleGeometry, shatterGeometry, logGeometry, spotterBodyGeometry, spotterLensGeometry, spotterConeGeometry } from './geometry.js';
 const I = () => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 function persp(fov, a, n, f) {
   const t = 1 / Math.tan(fov / 2), m = new Float32Array(16);
@@ -19,9 +19,9 @@ function viewMat(pos, yaw, pitch) {
   m[14] = d[0] * pos[0] + d[1] * pos[1] + d[2] * pos[2];
   m[15] = 1; return m;
 }
-function modelMat(x, z, yaw, bob = 0, breathe = 0, scale = 1) {
+function modelMat(x, z, yaw, bob = 0, breathe = 0, scale = 1, sway = 0) {
   const c = Math.cos(yaw), s = Math.sin(yaw), m = I();
-  m[0] = c * scale; m[2] = -s * scale; m[8] = s * scale; m[10] = c * scale; m[12] = x; m[13] = bob + breathe; m[14] = z;
+  m[0] = c * scale; m[2] = -s * scale; m[8] = s * scale; m[10] = c * scale; m[12] = x + sway; m[13] = bob + breathe; m[14] = z;
   return m;
 }
 export class Renderer {
@@ -32,6 +32,7 @@ export class Renderer {
     this.gl.enable(this.gl.DEPTH_TEST);
     this.prog = this.makeProg(WORLD_VS, WORLD_FS);
     this.pProg = this.makeProg(PARTICLE_VS, PARTICLE_FS);
+    this.coneProg = this.makeProg(CONE_VS, CONE_FS);
     this.buffers = [];
   }
   makeProg(vs, fs) {
@@ -57,9 +58,14 @@ export class Renderer {
     this.logBuf = this.upload(logGeometry());
     // Clerk variants by lens state: amber sweep, pulsing crimson lock, dim slate cooldown.
     this.spotterBufs = new Map([
-      ['amber', { body: this.upload(spotterBodyGeometry([0.5, 0.3, 0.07])), lens: this.upload(spotterLensGeometry('amber')) }],
-      ['crimson', { body: this.upload(spotterBodyGeometry([0.9, 0.22, 0.07])), lens: this.upload(spotterLensGeometry('crimson')) }],
-      ['slate', { body: this.upload(spotterBodyGeometry([0.18, 0.19, 0.2])), lens: this.upload(spotterLensGeometry('slate')) }],
+      ['amber', { body: this.upload(spotterBodyGeometry()), lens: this.upload(spotterLensGeometry('amber')) }],
+      ['crimson', { body: this.upload(spotterBodyGeometry()), lens: this.upload(spotterLensGeometry('crimson')) }],
+      ['slate', { body: this.upload(spotterBodyGeometry()), lens: this.upload(spotterLensGeometry('slate')) }],
+    ]);
+    // Translucent sweep cones (amber / pulsing crimson only; COOLDOWN skips).
+    this.spotterConeBufs = new Map([
+      ['amber', this.uploadCone(spotterConeGeometry([1.0, 0.72, 0.25]))],
+      ['crimson', this.uploadCone(spotterConeGeometry([1.0, 0.25, 0.14]))],
     ]);
     this.npcBufs = new Map();
     const coats = [[0.35, 0.25, 0.15], [0.2, 0.3, 0.22], [0.3, 0.22, 0.35], [0.4, 0.32, 0.2], [0.22, 0.25, 0.35]];
@@ -68,6 +74,24 @@ export class Renderer {
     const pg = particleGeometry(420);
     const mk = (data, type) => { const b = this.gl.createBuffer(); this.gl.bindBuffer(type, b); this.gl.bufferData(type, data, this.gl.STATIC_DRAW); return b; };
     this.part = { pos: mk(new Float32Array(pg.pos), this.gl.ARRAY_BUFFER), seed: mk(new Float32Array(pg.seed), this.gl.ARRAY_BUFFER), count: pg.pos.length / 3 };
+  }
+  uploadCone(geo) {
+    const gl = this.gl, mk = (data, type) => { const b = gl.createBuffer(); gl.bindBuffer(type, b); gl.bufferData(type, data, gl.STATIC_DRAW); return b; };
+    const b = { pos: mk(new Float32Array(geo.pos), gl.ARRAY_BUFFER), norm: mk(new Float32Array(geo.norm), gl.ARRAY_BUFFER),
+      col: mk(new Float32Array(geo.col), gl.ARRAY_BUFFER), fade: mk(new Float32Array(geo.fade), gl.ARRAY_BUFFER),
+      idx: mk(new Uint32Array(geo.idx), gl.ELEMENT_ARRAY_BUFFER), count: geo.idx.length };
+    this.buffers.push(b); return b;
+  }
+  drawCone(buf, model, alphaScale) {
+    const gl = this.gl;
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf.pos); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf.norm); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf.col); gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf.fade); gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 1, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buf.idx);
+    gl.uniformMatrix4fv(gl.getUniformLocation(this.coneProg, 'uModel'), false, model);
+    gl.uniform1f(gl.getUniformLocation(this.coneProg, 'uAlphaScale'), alphaScale);
+    gl.drawElements(gl.TRIANGLES, buf.count, gl.UNSIGNED_INT, 0);
   }
   bindWorld(buf) {
     const gl = this.gl;
@@ -132,7 +156,8 @@ export class Renderer {
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     this.draw(this.groundBuf, I()); this.draw(this.cityBuf, I());
     for (const npc of state.npcs) { const buf = this.npcBufs.get(npc.id); if (buf) this.draw(buf, modelMat(npc.x, npc.z, npc.id.length, 0, Math.sin(time * 1.6 + npc.x) * 0.015)); }
-    this.draw(this.hunterBuf, modelMat(state.hunter.x, state.hunter.z, state.hunter.yaw, 0, Math.sin(time * 1.1) * 0.01));
+    // Eerie slow breathing/sway: deep vertical bob + slow lateral drift (subtle, ~4 cm).
+    this.draw(this.hunterBuf, modelMat(state.hunter.x, state.hunter.z, state.hunter.yaw, Math.sin(time * 0.5) * 0.008, Math.sin(time * 0.9) * 0.035 + Math.sin(time * 0.37) * 0.015, 1, Math.sin(time * 0.55) * 0.04));
     for (const s of state.spotters || []) {
       if (s.active !== true) continue;
       const kind = (s.state === 'LOCKING' || s.state === 'REPORT') ? 'crimson' : s.state === 'COOLDOWN' ? 'slate' : 'amber';
@@ -147,7 +172,20 @@ export class Renderer {
     for (const b of state.bottles || []) { const el = Math.max(0, 0.6 - b.timer), h = 1.0 + 3.4 * el - 4.4 * el * el; this.draw(this.bottleBuf, modelMat(b.x, b.z, Math.atan2(b.dx, -b.dz), 0, Math.max(0.05, h))); }
     // Shatter shards: smooth shrink/fade from timer (1.2s -> 0), no sin blinking.
     if (state.lastShatter) { const life = Math.max(0, Math.min(1, state.lastShatter.timer / 1.2)); this.draw(this.shatterBuf, modelMat(state.lastShatter.x, state.lastShatter.z, 0, 0, 0, life)); }
-    gl.disable(gl.BLEND);
+    // Translucent sweep cones: after the opaque world + Clerk body/lens,
+    // depth-tested but not depth-writing, so they wash over the pavement.
+    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+    gl.useProgram(this.coneProg);
+    gl.uniformMatrix4fv(gl.getUniformLocation(this.coneProg, 'uProj'), false, proj);
+    gl.uniformMatrix4fv(gl.getUniformLocation(this.coneProg, 'uView'), false, viewMat(eye, state.player.yaw, state.player.pitch));
+    for (const s of state.spotters || []) {
+      if (s.active !== true || s.state === 'COOLDOWN') continue;
+      const kind = (s.state === 'LOCKING' || s.state === 'REPORT') ? 'crimson' : 'amber';
+      const cone = this.spotterConeBufs?.get(kind); if (!cone) continue;
+      const pulse = kind === 'crimson' ? 0.75 + 0.25 * Math.sin(time * 10 + (s.id || 0) * 1.7) : 1;
+      this.drawCone(cone, modelMat(s.x, s.z, s.yaw), 0.28 * pulse);
+    }
+    gl.depthMask(true); gl.disable(gl.BLEND);
     // Ash particles
     gl.useProgram(this.pProg);
     gl.uniformMatrix4fv(gl.getUniformLocation(this.pProg, 'uProj'), false, proj);
