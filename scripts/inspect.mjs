@@ -86,14 +86,20 @@ async function main() {
   }
   const ff = spawnSync('ffmpeg', ['-y', '-framerate', '8', '-i', join(framesDir, 'f%02d.png'), '-c:v', 'libx264', '-pix_fmt', 'yuv420p', join(OUT, 'gameplay.mp4')], { encoding: 'utf8' });
   if (ff.status !== 0) console.error('ffmpeg failed', ff.stderr?.slice(-500));
-  // 05 mobile viewport
+  // 05 mobile portrait viewport
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: 430, height: 844, deviceScaleFactor: 2, mobile: true });
-  await cdp.eval('location.reload()'); await waitFor(async () => cdp.eval('!!window.__DEAD_BLOCK__'), 'API mobile');
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  await cdp.eval('location.reload()'); await waitFor(async () => cdp.eval('!!window.__DEAD_BLOCK__'), 'API mobile portrait');
   await cdp.eval('__DEAD_BLOCK__.startGame()'); await sleep(500);
   await cdp.shot(join(OUT, '05-mobile.png'));
+  // 06 mobile landscape viewport
+  await cdp.send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 2, mobile: true });
+  await cdp.eval('location.reload()'); await waitFor(async () => cdp.eval('!!window.__DEAD_BLOCK__'), 'API mobile landscape');
+  await cdp.eval('__DEAD_BLOCK__.startGame()'); await sleep(500);
+  await cdp.shot(join(OUT, '06-mobile-landscape.png'));
   const telemetry = await cdp.eval('__DEAD_BLOCK__.getTelemetry()');
   const canvasInfo = await cdp.eval(`(()=>{const c=document.querySelector('canvas'); return {width:c.width,height:c.height,webgl2:!!c.getContext};})()`);
-  const shots = ['01-title.png', '02-street.png', '03-npc.png', '04-hunter.png', '05-mobile.png'].map((f) => ({ file: f, exists: existsSync(join(OUT, f)) }));
+  const shots = ['01-title.png', '02-street.png', '03-npc.png', '04-hunter.png', '05-mobile.png', '06-mobile-landscape.png'].map((f) => ({ file: f, exists: existsSync(join(OUT, f)) }));
   const video = { file: 'gameplay.mp4', exists: existsSync(join(OUT, 'gameplay.mp4')) };
   const pass = shots.every((s) => s.exists) && video.exists && consoleErrors.length === 0 && telemetry.errorCount === 0 && !!telemetry;
   const metrics = { api: true, canvas: canvasInfo, telemetry, consoleErrors, errorCount: telemetry.errorCount, screenshots: shots, video, pass };
