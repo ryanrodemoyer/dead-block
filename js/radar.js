@@ -17,8 +17,9 @@ export class Radar {
     this.wrap = canvas.parentElement;
     this.timerEl = document.getElementById('radarTimer');
     this.rangeEl = document.getElementById('radarRange');
+    this.targetEl = document.getElementById('radarTarget');
     this._last = null; this._lastRefresh = -9; this._prevSweep = null;
-    this._rangeText = ''; this._timerText = '';
+    this._rangeText = ''; this._timerText = ''; this._targetText = null; this._targetGate = false;
   }
   // Project a world offset into heading-up screen coords (CSS px, origin = centre).
   _proj(dx, dz, yaw, R) {
@@ -124,6 +125,21 @@ export class Radar {
     // --- Badges ---
     const rangeTxt = danger ? `~${Math.round(dist)}m` : '75m';
     if (this.rangeEl && this._rangeText !== rangeTxt) { this.rangeEl.textContent = rangeTxt; this.rangeEl.classList.toggle('danger', danger); this._rangeText = rangeTxt; }
+    // --- Target distance badge (folded-in compass readout): nearest inactive relay, else GATE when unlocked ---
+    let targetTxt = '', targetGate = false;
+    const pending = (game.city?.relays || []).filter((r) => !r.active);
+    if (pending.length) {
+      const near = pending.reduce((a, b) => Math.hypot(b.x - p.x, b.z - p.z) < Math.hypot(a.x - p.x, a.z - p.z) ? b : a);
+      targetTxt = `RELAY ${Math.round(Math.hypot(near.x - p.x, near.z - p.z))}m`;
+    } else if (game.extractionUnlocked && game.city?.extraction) {
+      targetTxt = `GATE ${Math.round(Math.hypot(game.city.extraction.x - p.x, game.city.extraction.z - p.z))}m`; targetGate = true;
+    }
+    if (this.targetEl && (this._targetText !== targetTxt || this._targetGate !== targetGate)) {
+      this.targetEl.textContent = targetTxt;
+      this.targetEl.classList.toggle('gate', targetGate);
+      this.targetEl.style.display = targetTxt ? 'block' : 'none';
+      this._targetText = targetTxt; this._targetGate = targetGate;
+    }
     const showTimer = game.extractionTimer !== null && game.extractionTimer !== undefined && game.state === 'playing';
     const timerTxt = showTimer ? fmt(Math.max(0, Math.ceil(game.extractionTimer))) : '';
     if (this.timerEl && this._timerText !== timerTxt) { this.timerEl.textContent = timerTxt; this.timerEl.style.display = timerTxt ? 'block' : 'none'; this._timerText = timerTxt; }

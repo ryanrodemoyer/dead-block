@@ -1,5 +1,5 @@
 // HUD / overlays binding. Pure DOM, no game logic.
-import { compassData, bearingTo } from './sim/thriller.js';
+import { bearingTo } from './sim/thriller.js';
 import { Radar } from './radar.js';
 import { relaysHtml, bottlesHtml } from './icons.js';
 const $ = (id) => document.getElementById(id);
@@ -27,7 +27,7 @@ export class UI {
     this._relayKey = null; this._bottlesKey = null;
     this.els = { hud: $('hud'), bpm: $('bpm'), stamina: $('staminaFill'), noise: $('noiseTag'), objective: $('objective'), bottles: $('bottles'),
       prompt: $('prompt'), dialogue: $('dialogue'), speaker: $('speaker'), line: $('line'), message: $('message'),
-      compass: $('compass'), compassLabel: $('compassLabel'), pips: $('compassPips'), gateCountdown: $('gateCountdown'), vignette: $('vignette'), title: $('title'),
+      gateCountdown: $('gateCountdown'), vignette: $('vignette'), title: $('title'),
       end: $('end'), endTitle: $('endTitle'), endText: $('endText'), pause: $('pause'), tuning: $('tuning'),
       tuningFill: $('tuningFill'), tuningPct: $('tuningPct'), breathBar: $('breathBar'), breathFill: $('breathFill'),
       breathLabel: $('breathLabel'), radio: $('radioBanner'), audit: $('audit') };
@@ -73,13 +73,7 @@ export class UI {
     const showMsg = playing && this._msgKey && Date.now() - this._msgAt <= 4500;
     if (!showMsg && this._msgKey) { if (game.message === this._msgKey) game.message = ''; this._msgKey = null; }
     e.message.textContent = showMsg ? this._msgKey : ''; e.message.style.display = showMsg ? 'block' : 'none';
-    const deg = Math.round(((p.yaw * 180 / Math.PI) % 360 + 360) % 360);
-    const c = compassData(game);
-    const nearest = c.relays.filter((r) => !r.active).sort((a, b) => a.dist - b.dist)[0];
-    const target = nearest ? `RELAY ${Math.round(nearest.dist)}m` : c.extraction.unlocked ? `GATE ${Math.round(c.extraction.dist)}m` : 'ALL RELAYS LIVE';
-    e.compassLabel.textContent = `${['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(deg / 45) % 8]} · ${deg}° · ${target}${c.hunterNear ? ' · AUDITOR NEAR' : ''}`;
-    e.compass.classList.toggle('danger', !!c.hunterNear);
-    // Finale extraction countdown banner under the compass.
+    // Finale extraction countdown banner (top-center, via #topAlerts).
     const gateSecs = game.extractionTimer;
     if (playing && game.extractionUnlocked && gateSecs !== null && gateSecs !== undefined) {
       e.gateCountdown.textContent = `GATE CLOSING · ${fmt(Math.max(0, Math.ceil(gateSecs)))}`;
@@ -94,14 +88,6 @@ export class UI {
       const pulse = (1 - hd / 40) * (0.55 + 0.35 * Math.sin(game.time * 6));
       edgeEl[side].style.opacity = pulse.toFixed(2); edgeEl[side === 'L' ? 'R' : 'L'].style.opacity = '0';
     } else { edgeEl.L.style.opacity = '0'; edgeEl.R.style.opacity = '0'; }
-    const pipPos = (b) => Math.max(2, Math.min(98, 50 + b / 3.6));
-    let pipHtml = '';
-    for (const r of c.relays) if (!r.active) {
-      if (Math.abs(r.bearingDeg) > 65) pipHtml += `<i class="pip edge" style="left:${r.bearingDeg < 0 ? 1 : 99}%" title="Relay ${r.id} · ${Math.round(r.dist)}m · behind">${r.bearingDeg < 0 ? '◀' : '▶'}</i>`;
-      else pipHtml += `<i class="pip" style="left:${pipPos(r.bearingDeg)}%" title="Relay ${r.id} · ${Math.round(r.dist)}m"></i>`;
-    }
-    if (c.extraction.unlocked) pipHtml += `<i class="pip gate" style="left:${pipPos(c.extraction.bearingDeg)}%">GATE</i>`;
-    e.pips.innerHTML = pipHtml;
     // Tuning ring/bar (center screen).
     const tun = game.tuning;
     if (playing && tun?.active) { e.tuning.style.visibility = 'visible'; e.tuningFill.style.width = `${Math.round(tun.progress * 100)}%`; e.tuningPct.textContent = `${Math.round(tun.progress * 100)}%`; e.tuning.classList.toggle('hot', (game.tuneLevel || 0) > 0.6); }

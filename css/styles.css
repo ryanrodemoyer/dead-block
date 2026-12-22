@@ -16,7 +16,8 @@ html,body,#hud,#touch,#touch button,button{user-select:none;-webkit-user-select:
 #radarTimer{position:absolute;left:6px;bottom:6px;background:rgba(255,40,20,.85);color:#fff;font-size:11px;font-weight:bold;letter-spacing:1px;padding:2px 6px;border-radius:8px;display:none}
 #radarRange{position:absolute;right:6px;bottom:6px;background:rgba(12,10,8,.75);color:#ffd28a;font-size:11px;padding:2px 6px;border-radius:8px;border:1px solid rgba(255,207,138,.35)}
 #radarRange.danger{color:#ff6a4d;border-color:rgba(255,74,58,.7)}
-#compass{position:absolute;top:12px;left:50%;transform:translateX(-50%);background:rgba(20,16,12,.65);border:1px solid #8a6a3a;padding:6px 18px;border-radius:4px;letter-spacing:2px;font-size:14px}
+#radarTarget{position:absolute;top:154px;left:14px;font-family:ui-monospace,Consolas,monospace;font-size:10px;letter-spacing:1px;padding:2px 6px;border-radius:3px;background:rgba(12,10,8,.75);color:#ffb85c;border:1px solid rgba(255,184,92,.45);display:none}
+#radarTarget.gate{color:#c8f0c8;border-color:rgba(200,240,200,.45)}
 #stats{position:absolute;left:14px;bottom:14px;background:rgba(20,16,12,.65);border:1px solid #8a6a3a;padding:10px 12px;border-radius:4px;min-width:150px}
 #bpm{font-size:22px;color:#ffb85c}#staminaBar{height:8px;background:#33291d;margin:6px 0;border:1px solid #8a6a3a}
 #staminaFill{height:100%;width:100%;background:#d99a3d}#noiseTag{letter-spacing:2px;font-size:12px}#noiseTag.loud{color:#ff6a4d}
@@ -26,7 +27,7 @@ html,body,#hud,#touch,#touch button,button{user-select:none;-webkit-user-select:
 .gate-icon{filter:drop-shadow(0 0 5px rgba(200,240,200,.7))}
 #hint{position:absolute;right:14px;bottom:14px;font-size:12px;opacity:1;color:#ffe6b8;background:rgba(10,8,6,.82);border:1px solid #ffb85c;padding:8px 12px;border-radius:4px;max-width:90vw;white-space:nowrap;text-align:right}
 #prompt{position:absolute;left:50%;bottom:190px;transform:translateX(-50%);background:rgba(20,16,12,.8);border:1px solid #ffb85c;padding:9px 18px;border-radius:4px;font-size:16px;white-space:nowrap}
-#topAlerts{position:absolute;top:58px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;width:max-content;max-width:92vw}
+#topAlerts{position:absolute;top:12px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;width:max-content;max-width:92vw}
 #message{display:none;background:rgba(12,10,8,.88);border:1px solid #8a6a3a;padding:6px 12px;border-radius:4px;font-size:15px;line-height:1.4;color:#ffd28a;text-align:center;max-width:100%}
 #dialogue{position:absolute;left:50%;bottom:64px;transform:translateX(-50%);width:min(540px,calc(100vw - 340px));max-width:540px;background:rgba(12,10,8,.88);border:1px solid #8a6a3a;padding:12px 16px;border-radius:4px;display:none;gap:10px}
 #touch{display:none}
@@ -37,7 +38,7 @@ html,body,#hud,#touch,#touch button,button{user-select:none;-webkit-user-select:
 .overlay p{font-size:clamp(15px,2.5vw,20px);line-height:1.6;max-width:560px}
 button{pointer-events:auto;background:#3a2a14;color:#ffcf8a;border:1px solid #ffb85c;padding:14px 34px;font-size:18px;letter-spacing:3px;cursor:pointer;font-family:inherit}
 button:hover{background:#5a421f}
-@media(max-width:600px){#radarWrap{width:96px;height:96px}#hint{display:none}#dialogue{bottom:214px;width:92vw;max-width:92vw}#objective{bottom:198px;right:10px;font-size:13px}#bottles{bottom:198px;right:134px;font-size:12px;padding:7px 9px}#stats{bottom:206px;left:10px;padding:7px 9px;min-width:110px}#bpm{font-size:18px}#prompt{bottom:322px;font-size:13px;max-width:92vw;white-space:normal;text-align:center}#compass{font-size:12px;padding:5px 12px}
+@media(max-width:600px){#radarWrap{width:96px;height:96px}#hint{display:none}#dialogue{bottom:214px;width:92vw;max-width:92vw}#objective{bottom:198px;right:10px;font-size:13px}#bottles{bottom:198px;right:134px;font-size:12px;padding:7px 9px}#stats{bottom:206px;left:10px;padding:7px 9px;min-width:110px}#bpm{font-size:18px}#prompt{bottom:322px;font-size:13px;max-width:92vw;white-space:normal;text-align:center}#radarTarget{top:114px;left:10px}
 #touch{display:flex;position:absolute;left:0;right:0;bottom:calc(10px + env(safe-area-inset-bottom,0px));justify-content:space-between;align-items:flex-end;pointer-events:none;z-index:4;padding:0 max(12px,env(safe-area-inset-left,0px)) 0 max(12px,env(safe-area-inset-right,0px));box-sizing:border-box;touch-action:none}
 #touch button{pointer-events:auto;padding:0;border-radius:50%;font-size:22px;letter-spacing:0;display:flex;align-items:center;justify-content:center;touch-action:none;background:rgba(58,42,20,.72);box-shadow:0 2px 10px rgba(0,0,0,.55),inset 0 0 0 1px rgba(255,207,138,.25);opacity:.94}
 #touch button:active,#touch button.active{background:#ffb85c;color:#231a08;box-shadow:0 0 16px rgba(255,184,92,.8),inset 0 0 0 2px #ffe6b8}
@@ -76,18 +77,9 @@ button:hover{background:#5a421f}
 #touch .tact button svg{display:block;margin:auto}
 }
 body.is-touch #touch{display:flex}
-#compass{display:flex;align-items:center;gap:12px;min-width:220px}
-#compassPips{position:relative;flex:1;height:10px;min-width:140px}
-#compassPips::before{content:'';position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:rgba(255,207,138,.55);pointer-events:none}
-#compassPips::after{content:'';position:absolute;left:50%;top:-6px;transform:translateX(-50%);width:0;height:0;border-left:4px solid transparent;border-right:4px solid transparent;border-top:6px solid #ffcf8a;pointer-events:none}
-.pip{position:absolute;top:1px;width:7px;height:7px;margin-left:-3.5px;border-radius:50%;background:#ffb85c;box-shadow:0 0 6px #ffb85c}
-.pip.gate{width:auto;height:12px;top:-2px;margin-left:-16px;padding:0 5px;border-radius:3px;background:#c8f0c8;color:#123;font-size:8px;font-style:normal;line-height:12px;letter-spacing:1px;box-shadow:0 0 8px #c8f0c8}
-.pip.edge{width:auto;height:12px;top:-2px;margin-left:0;padding:0 4px;border-radius:3px;background:#ffb85c;color:#123;font-size:10px;font-style:normal;line-height:12px;box-shadow:0 0 8px #ffb85c}
 #gateCountdown{background:rgba(12,10,8,.88);border:1px solid #ffb85c;padding:6px 12px;border-radius:4px;font-size:15px;letter-spacing:2px;color:#ffe6b8;text-align:center}
 #gateCountdown.urgent{border-color:#ff4a3a;color:#ff6a4d;animation:gateUrgent .5s ease-in-out infinite}
 @keyframes gateUrgent{50%{box-shadow:0 0 14px rgba(255,60,40,.85)}}
-#compass.danger{border-color:#ff4a3a;color:#ff8a70;box-shadow:0 0 14px rgba(255,60,40,.55);animation:glitch 1s ease-in-out infinite}
-@keyframes glitch{0%,100%{transform:translateX(-50%);box-shadow:0 0 12px rgba(255,60,40,.45)}50%{transform:translateX(-50%);box-shadow:0 0 16px rgba(255,60,40,.8)}}
 #radioBanner{display:none;background:rgba(12,10,8,.88);border:1px solid #8a6a3a;padding:7px 14px;border-radius:4px;font-size:13px;font-style:italic;line-height:1.4;color:#ffd28a;max-width:100%;text-align:center}
 #breathBar{margin-top:7px;font-size:11px;letter-spacing:2px}
 #breathTrack{height:7px;background:#2a2620;border:1px solid #8a6a3a;margin-top:3px}
@@ -106,9 +98,7 @@ body.is-touch #touch{display:flex}
 #audit{margin:8px 0 18px;font-family:ui-monospace,Consolas,monospace;font-size:14px;line-height:1.5;color:#ffd28a;background:rgba(12,10,8,.7);border:1px solid #8a6a3a;padding:14px 18px;text-align:left;white-space:pre}
 #touchHint{display:none}
 @media(max-width:600px){
-  #compass{min-width:0;gap:8px;padding:5px 10px;white-space:nowrap;font-size:11px;top:10px}
-  #compassPips{min-width:72px}
-  #topAlerts{top:56px}
+  #topAlerts{top:10px}
   #radioBanner{font-size:12px;padding:6px 10px}
   #message{font-size:13px;padding:5px 10px}
   /* Counters sit 16px above the 172px+10px right cluster (top edge at
@@ -139,8 +129,8 @@ body.is-touch #touch{display:flex}
   #radarWrap{width:96px;height:96px;top:10px;left:10px;border-radius:10px}
   #radarRange{font-size:8px;bottom:3px;right:4px}
   #radarTimer{font-size:8px;bottom:3px;left:4px}
-  #compass{top:10px;font-size:12px;padding:5px 12px;min-width:180px}
-  #topAlerts{top:46px}
+  #radarTarget{top:112px;left:10px}
+  #topAlerts{top:10px}
   #muteBtn{top:10px;right:12px;padding:5px 10px;font-size:11px}
   #objective{top:44px;right:12px;bottom:auto;padding:5px 10px;font-size:12px}
   #bottles{top:76px;right:12px;bottom:auto;padding:5px 10px;font-size:12px}
