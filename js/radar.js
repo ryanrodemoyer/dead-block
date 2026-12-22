@@ -1,5 +1,6 @@
 // Condensed fuzzy radar (gen-17): heading-up, 75 m, MW2-style Auditor cloud.
 // Pure canvas rendering driven from UI.update(game); zero dependencies.
+import { hunterDanger, AUDITOR_ALERT_DIST } from './sim/thriller.js';
 const RANGE = 75;
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -45,14 +46,14 @@ export class Radar {
     const cx = w / 2, cy = hh / 2, R = Math.min(w, hh) / 2 - 3;
     const t = (typeof performance !== 'undefined' ? performance.now() / 1000 : game.time || 0);
     const dist = Math.hypot(h.x - p.x, h.z - p.z);
-    const danger = dist < 45 || game.extractionUnlocked === true;
+    const danger = hunterDanger(game); // single source of truth — in sync with compassData().hunterNear
     this.wrap?.classList.toggle('danger', danger);
     const period = danger ? 1.9 : 4.2;
     const sweep = norm((t / period) * TAU);
     // --- Auditor latch: refresh on sweep crossing its bearing, else ~1.5 s ---
     const tp = this._proj(h.x - p.x, h.z - p.z, p.yaw, R);
     if ((this._prevSweep !== null && crossed(this._prevSweep, sweep, tp.theta)) || t - this._lastRefresh > 1.5) {
-      const amp = dist > 45 ? 2.2 : 0.8; // slow deterministic jitter when far/hidden
+      const amp = dist > AUDITOR_ALERT_DIST ? 2.2 : 0.8; // slow deterministic jitter when far/hidden
       this._last = { x: h.x + Math.sin(t * 0.9) * amp, z: h.z + Math.cos(t * 0.73) * amp };
       this._lastRefresh = t;
     }

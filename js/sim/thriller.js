@@ -8,6 +8,13 @@ export const RADIO_LINES = [
   '...all relays live. The Auditor has heard every one of them...',
 ];
 export const freshStats = () => ({ timeSurvived: 0, closestCall: 999, breathHolds: 0, gasps: 0, decoysThrown: 0, relaysActivated: 0, logsFound: 0 });
+// Single source of truth for compass/radar danger (gen-18): proximity OR finale.
+// LOS alone (even at 100m) is NOT danger — see hunterLOS in compassData().
+export const AUDITOR_ALERT_DIST = 45;
+export function hunterDanger(g) {
+  if (!g?.hunter || !g?.player) return false;
+  return hunterDist(g.hunter, g.player) < AUDITOR_ALERT_DIST || g.extractionUnlocked === true;
+}
 
 export function updateBreath(g, dt, wantHold) {
   const p = g.player;
@@ -70,6 +77,8 @@ export function compassData(g) {
   return {
     relays: g.city.relays.map((r) => ({ id: r.id, bearingDeg: bearingTo(g, r.x, r.z), dist: Math.hypot(r.x - p.x, r.z - p.z), active: r.active })),
     extraction: { bearingDeg: bearingTo(g, g.city.extraction.x, g.city.extraction.z), dist: Math.hypot(g.city.extraction.x - p.x, g.city.extraction.z - p.z), unlocked: g.extractionUnlocked },
-    hunterNear: d < 18 || hasLOS(g.hunter.x, g.hunter.z, p.x, p.z, g.city.colliders),
+    hunterNear: hunterDanger(g),
+    hunterLOS: hasLOS(g.hunter.x, g.hunter.z, p.x, p.z, g.city.colliders),
+    hunterDist: d,
   };
 }

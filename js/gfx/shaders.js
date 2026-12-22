@@ -13,7 +13,7 @@ export const WORLD_FS = `#version 300 es
 precision highp float;
 in vec3 vWorld, vNorm, vColor; in float vType; in vec3 vLocal; in vec2 vShadow;
 out vec4 frag;
-uniform vec3 uCam; uniform float uTime, uDread;
+uniform vec3 uCam; uniform float uTime, uDread, uBlackout;
 uniform vec3 uFlashPos, uFlashDir; uniform float uFlashOn;
 uniform vec4 uLights[8]; uniform vec3 uLightCol[8]; uniform int uLightCount;
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
@@ -58,12 +58,14 @@ void main(){
     float n = noise(vWorld.xz*4.0 + vWorld.y*2.0);
     base *= 0.75 + n*0.5;
     base = mix(base, vec3(0.45,0.22,0.1), smoothstep(0.6,0.9,n)*0.5);
-  } else if(vType < 3.5){ // sky dome gradient
+  } else if(vType < 3.5){ // sky dome gradient (goes cold/dark in blackout)
     float t = clamp(vLocal.y/120.0 + 0.5, 0.0, 1.0);
     base = mix(vec3(0.42,0.33,0.22), vec3(0.12,0.13,0.18), t);
     base = mix(base, vec3(0.85,0.5,0.2), pow(max(0.0,1.0-t*2.2),3.0)*0.5);
-  } else if(vType < 4.5){ // lamp head / beacon glow
+    base = mix(base, vec3(0.04,0.06,0.08), uBlackout);
+  } else if(vType < 4.5){ // lamp head / beacon glow: streetlamp heads die in blackout, mast beacons (y>20) stay bright
     base = vec3(1.0,0.62,0.22) * (1.4 + 0.35*sin(uTime*9.0 + vWorld.x*3.1));
+    base *= mix(1.0, step(20.0, vWorld.y) > 0.5 ? 1.15 : 0.12, uBlackout);
   } else if(vType < 5.5){ // Hunter eyes: pale glow (kept modest)
     base = vec3(0.85,0.95,1.0) * 1.4;
   } else if(vType > 8.5){ // soft radial contact shadow: feather from dark centre to asphalt at edges (vLocal = normalised footprint)
@@ -76,8 +78,10 @@ void main(){
   } else { // beacon / emissive amber
     base = vec3(1.0,0.55,0.15) * 1.8;
   }
+  if(vType < 1.5) base *= mix(1.0, 0.45, uBlackout); // facades / lit windows go dark in blackout
   vec3 sunDir = normalize(vec3(-0.45,0.28,-0.55));
-  vec3 col = base * (vec3(0.16,0.14,0.12) + vec3(0.35,0.26,0.16)*max(dot(N,sunDir),0.0));
+  // Dim ambient + sun in blackout; flashlight & emissive beacons below are exempt.
+  vec3 col = base * (mix(vec3(0.16,0.14,0.12), vec3(0.035,0.045,0.05), uBlackout) + mix(vec3(0.35,0.26,0.16), vec3(0.1,0.11,0.13), uBlackout)*max(dot(N,sunDir),0.0));
   if(vType < 7.5){ // contact shadows stay flat/dark: no sun, lamp or flashlight response
   for(int i=0;i<8;i++){
     if(i>=uLightCount) break;
@@ -92,13 +96,13 @@ void main(){
     vec3 F = vWorld - uFlashPos; float fd = length(F); F/=max(fd,0.001);
     float cone = pow(max(dot(F,uFlashDir),0.0), 18.0);
     float charMask = step(6.5, vType);
-    col += base * vec3(1.0,0.9,0.7) * cone * mix(3.0, 0.55, charMask) / (1.0 + fd*0.12 + fd*fd*0.015); // clamped on characters
+    col += base * vec3(1.0,0.9,0.7) * cone * mix(3.0, 0.55, charMask) * mix(1.0, 1.3, uBlackout) / (1.0 + fd*0.12 + fd*fd*0.015); // clamped on characters; kept bright in blackout
   }
   }
   if(step(6.5, vType) > 0.5) col = min(col, vec3(0.55)); // hard cap: never neon
   float dist = length(vWorld - uCam);
-  float fog = 1.0 - exp(-dist*dist*0.00045);
-  vec3 fogCol = vec3(0.36,0.28,0.2);
+  float fog = 1.0 - exp(-dist*dist*(0.00045 + 0.0004*uBlackout));
+  vec3 fogCol = mix(vec3(0.36,0.28,0.2), vec3(0.06,0.09,0.10), uBlackout); // darker, cooler dread tint
   col = mix(col, fogCol, clamp(fog + uDread*0.08, 0.0, 0.92));
   float alpha = 1.0;
   if(vType >= 7.5){

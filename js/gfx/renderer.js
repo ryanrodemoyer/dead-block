@@ -80,7 +80,15 @@ export class Renderer {
   }
   render(state, time, eye) {
     const gl = this.gl, { width: w, height: h } = this.canvas;
-    gl.viewport(0, 0, w, h); gl.clearColor(0.36, 0.28, 0.2, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    // Smooth blackout blend: 0 normal -> 1 when Relay 3/3 unlocks extraction.
+    if (this._blackout === undefined) this._blackout = state.extractionUnlocked ? 1 : 0;
+    const dt = this._lastTime === undefined ? 0 : Math.max(0, Math.min(0.1, time - this._lastTime));
+    this._lastTime = time;
+    const blackoutTarget = state.extractionUnlocked === true ? 1 : 0;
+    this._blackout += (blackoutTarget - this._blackout) * (1 - Math.exp(-2.2 * Math.max(dt, 1 / 60)));
+    if (Math.abs(blackoutTarget - this._blackout) < 0.005) this._blackout = blackoutTarget;
+    const blackout = this._blackout;
+    gl.viewport(0, 0, w, h); gl.clearColor(0.36 * (1 - 0.8 * blackout), 0.28 * (1 - 0.7 * blackout), 0.2 * (1 - 0.5 * blackout), 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.useProgram(this.prog);
     const proj = persp(1.15, w / Math.max(h, 1), 0.1, 600);
     gl.uniformMatrix4fv(gl.getUniformLocation(this.prog, 'uProj'), false, proj);
@@ -88,24 +96,30 @@ export class Renderer {
     gl.uniform1f(gl.getUniformLocation(this.prog, 'uTime'), time);
     gl.uniform3f(gl.getUniformLocation(this.prog, 'uCam'), eye[0], eye[1], eye[2]);
     gl.uniform1f(gl.getUniformLocation(this.prog, 'uDread'), state.player.dread || 0);
+    gl.uniform1f(gl.getUniformLocation(this.prog, 'uBlackout'), blackout);
     const flash = state.player.flashlight ? 1 : 0;
     gl.uniform1f(gl.getUniformLocation(this.prog, 'uFlashOn'), flash);
     gl.uniform3f(gl.getUniformLocation(this.prog, 'uFlashPos'), eye[0], eye[1] - 0.15, eye[2]);
     gl.uniform3f(gl.getUniformLocation(this.prog, 'uFlashDir'), Math.sin(state.player.yaw) * Math.cos(state.player.pitch), Math.sin(state.player.pitch), -Math.cos(state.player.yaw) * Math.cos(state.player.pitch));
     // Nearest lamps + hunter glow + relay beacons as dynamic point lights.
     const lights = [], cols = [];
-    const sorted = [...state.city.lamps].map((l) => ({ ...l, d: Math.hypot(l.x - eye[0], l.z - eye[2]) })).sort((a, b) => a.d - b.d).slice(0, 4);
+    // One slot freed for the pale-green gate beacon in blackout (uLights max 8).
+    const sorted = [...state.city.lamps].map((l) => ({ ...l, d: Math.hypot(l.x - eye[0], l.z - eye[2]) })).sort((a, b) => a.d - b.d).slice(0, blackout > 0.5 ? 3 : 4);
     for (const l of sorted) {
       // City-wide flicker grows with phase; lamps within 22m of the Auditor stutter/dim/drop out.
+      // Blackout (Relay 3/3): lamps drop to ~16% with occasional dying amber sputters.
       const amp = 0.25 + (state.phase || 0) * 0.08, flick = 0.75 + amp * Math.sin(time * (9 + state.phase * 0.7) + l.phase) * Math.sin(time * 3.7 + l.phase * 2);
-      let inten = 3.1 * flick * l.intensity;
+      let inten = 3.1 * flick * l.intensity * (1 - 0.84 * blackout);
+      if (blackout > 0.05) { const sput = Math.sin(time * 13.7 + l.phase * 7.3) * Math.sin(time * 4.1 + l.phase * 3.1); inten *= sput > 0.86 ? 3.2 : (0.4 + 0.4 * Math.abs(sput)); }
       const dh = Math.hypot(l.x - state.hunter.x, l.z - state.hunter.z);
       if (dh < 22) { const stutter = Math.sin(time * 17 + l.phase * 13) * Math.sin(time * 5.3 + l.phase); inten = stutter > 0.35 ? 0.12 : inten * (0.15 + 0.35 * Math.abs(stutter)); }
       lights.push([l.x + 1.3, 4.85, l.z, inten]); cols.push([1.0, 0.6, 0.2]); }
     lights.push([state.hunter.x, 2.6, state.hunter.z, 0.5]); cols.push([0.7, 0.85, 1.0]);
-    for (const r of state.city.relays) { // beacon light at mast top (39.6m), pulsing while unactivated
-      const inten = r.active ? 2.2 : Math.max(0.4, 1.6 + Math.sin(time * 3.5 + r.x * 0.1) * 1.1);
+    for (const r of state.city.relays) { // beacon light at mast top (39.6m), pulsing while unactivated; kept bright in blackout
+      const inten = r.active ? (blackout > 0.5 ? 3.2 : 2.2) : Math.max(0.4, 1.6 + Math.sin(time * 3.5 + r.x * 0.1) * 1.1);
       lights.push([r.x, 39.6, r.z, inten]); cols.push(r.active ? [1, 0.4, 0.1] : [1, 0.6, 0.2]); }
+    if (state.extractionUnlocked) { // pale-green gate beacon: the readable 60s-dash target
+      lights.push([state.city.extraction.x, 3.6, state.city.extraction.z, 2.6 + Math.sin(time * 3) * 0.6]); cols.push([0.55, 1.0, 0.65]); }
     gl.uniform4fv(gl.getUniformLocation(this.prog, 'uLights'), new Float32Array(lights.flat()));
     gl.uniform3fv(gl.getUniformLocation(this.prog, 'uLightCol'), new Float32Array(cols.flat()));
     gl.uniform1i(gl.getUniformLocation(this.prog, 'uLightCount'), lights.length);

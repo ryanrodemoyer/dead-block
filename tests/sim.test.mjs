@@ -3,7 +3,7 @@ import { generateCity } from '../js/sim/city-gen.js';
 import { resolveCircle, hasLOS, clampBounds, moveCircle } from '../js/sim/collision.js';
 import { Hunter } from '../js/sim/hunter-ai.js';
 import { Game } from '../js/sim/game-state.js';
-import { bearingTo, compassData } from '../js/sim/thriller.js';
+import { bearingTo, compassData, hunterDanger, AUDITOR_ALERT_DIST } from '../js/sim/thriller.js';
 let n = 0; const t = (name, fn) => { fn(); n++; console.log('ok', n, name); };
 
 t('city determinism', () => {
@@ -269,5 +269,21 @@ t('relays/NPCs/logs clear, reachable within 3.2m, relays have road LOS (multi-se
       assert.ok(los, `seed ${seed}: ${r.id} at (${r.x}, ${r.z}) has no LOS from any road intersection`);
     }
   }
+});
+t('gen-18: hunterDanger/compass hunterNear single source of truth (45m or unlocked)', () => {
+  assert.equal(AUDITOR_ALERT_DIST, 45);
+  const g = mkGame();
+  g.setPlayerPose(0, 100, 0);
+  g.setHunterState('PATROL', 0, 56); // dist 44 < 45, locked
+  assert.equal(hunterDanger(g), true); assert.equal(compassData(g).hunterNear, true);
+  g.setHunterState('PATROL', 0, 55); // dist exactly 45: not < 45
+  assert.equal(hunterDanger(g), false); assert.equal(compassData(g).hunterNear, false);
+  g.setHunterState('PATROL', 0, 0); // dist 100, locked, LOS forced clear
+  g.city = { ...g.city, colliders: [] };
+  assert.equal(hasLOS(g.hunter.x, g.hunter.z, g.player.x, g.player.z, g.city.colliders), true);
+  assert.equal(compassData(g).hunterLOS, true);
+  assert.equal(hunterDanger(g), false); assert.equal(compassData(g).hunterNear, false);
+  g.extractionUnlocked = true; // finale: danger even 100m away
+  assert.equal(hunterDanger(g), true); assert.equal(compassData(g).hunterNear, true);
 });
 console.log(`PASS ${n}/${n}`);
