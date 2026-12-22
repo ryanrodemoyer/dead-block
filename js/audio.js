@@ -8,7 +8,34 @@ export class AudioEngine {
     this.prevExhausted = false; this.prevPhase = 0; this.prevShatter = null;
     this.lastHiss = 0; this.lastBoot = 0; this.lastPing = 0; this.lastFoghorn = 0;
     this.prevHunterDist = Infinity; this.prevHunterState = ''; this.prevLogsFound = 0;
-    this.humGain = null; this.humPan = null; this.staticGain = null;
+    this.humGain = null; this.humPan = null; this.staticGain = null; this.droneGains = [];
+  }
+  // Reset all edge latches / cooldown timers to constructor values and zero
+  // the continuous beds. Keeps the AudioContext alive so resuming is instant.
+  // Call on restart (game.start()/restart() resets the game side).
+  reset() {
+    this.prevExhausted = false; this.prevPhase = 0; this.prevShatter = null;
+    this.prevHunterDist = Infinity; this.prevHunterState = ''; this.prevLogsFound = 0;
+    this.lastBeat = 0; this.stepAcc = 0; this.lastHiss = 0;
+    this.lastBoot = 0; this.lastPing = 0; this.lastFoghorn = 0;
+    for (const g of [this.humGain, this.staticGain, this.windGain, ...this.droneGains]) {
+      if (!g?.gain) continue;
+      g.gain.value = 0;
+      if (typeof g.gain.setTargetAtTime === 'function' && this.ctx) g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
+    }
+  }
+  _silenceBeds(tau = 0.1) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    for (const g of [this.humGain, this.staticGain, this.windGain, ...this.droneGains]) {
+      if (g?.gain?.setTargetAtTime) g.gain.setTargetAtTime(0, t, tau);
+    }
+  }
+  _restoreBeds() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    for (const g of this.droneGains) if (g?.gain?.setTargetAtTime) g.gain.setTargetAtTime(0.18, t, 0.15);
+    if (this.windGain?.gain?.setTargetAtTime) this.windGain.gain.setTargetAtTime(0.055, t, 0.15);
   }
   unlock() {
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
@@ -27,6 +54,7 @@ export class AudioEngine {
         const lfo = this.ctx.createOscillator(), lg = this.ctx.createGain();
         lfo.frequency.value = 0.07 + f * 0.001; lg.gain.value = 0.07;
         lfo.connect(lg); lg.connect(og.gain); o.connect(og); og.connect(this.worldFilter); o.start(); lfo.start();
+        this.droneGains.push(og);
       }
       this._startWind();
       this._startAuditorHum();
@@ -136,8 +164,24 @@ export class AudioEngine {
   update(game, dt, time) {
     if (!this.ctx || !game?.player) return;
     const p = game.player, t = this.ctx.currentTime;
+    if (game.state !== 'playing') {
+      // Silence continuous beds/hum/static smoothly and fire NO events
+      // (no heartbeat, footsteps, boots, groan/foghorn, pings, gasp,
+      // shatter, pickup, or tuning hiss). Keep the AudioContext alive so
+      // resuming is instant; sting() from main.js still routes via master.
+      // Sync edge latches so stale transitions don't burst on resume.
+      this._silenceBeds();
+      this.stepAcc = 0;
+      this.prevExhausted = p.breathExhausted;
+      this.prevPhase = game.phase || 0;
+      this.prevShatter = game.lastShatter ?? null;
+      this.prevLogsFound = game.stats?.logsFound || 0;
+      if (game.hunter) { this.prevHunterDist = hunterDist(game.hunter, p); this.prevHunterState = game.hunter.state; }
+      return;
+    }
+    this._restoreBeds();
     this.worldFilter.frequency.setTargetAtTime(p.holdingBreath ? 380 : 16000, t, 0.12);
-    if (game.phase > this.prevPhase) this.radioChime();
+    if (game.phase > this.prevPhase) { this.relay(); this.radioChime(); }
     this.prevPhase = game.phase;
     if (p.breathExhausted && !this.prevExhausted) this.gasp();
     this.prevExhausted = p.breathExhausted;
