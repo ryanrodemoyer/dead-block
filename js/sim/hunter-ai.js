@@ -1,6 +1,45 @@
 // The Auditor — PATROL / INVESTIGATE / STALK / HUNT / SEARCH. Zero DOM.
+// State changes are routed through the declarative HUNTER_SM table via
+// Hunter#transition(event, target?) — the single place state is mutated
+// (other than initial construction / reset()).
 import { hasLOS, moveCircle } from './collision.js';
 const dist = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz);
+
+// Declarative transition table: HUNTER_SM[fromState][event] -> toState.
+// Events: SEE (player spotted), HEAR (noise heard), INVESTIGATE (external
+// stimulus, e.g. decoy shatter), LOST (lost sight), STARE (stare threshold
+// exceeded), ARRIVED (investigate/search target reached and dwell elapsed),
+// RESET (force back to PATROL from any state).
+// States absent from a row simply do not respond to that event.
+export const HUNTER_SM = Object.freeze({
+  PATROL: Object.freeze({
+    SEE: 'STALK',
+    HEAR: 'INVESTIGATE',
+    INVESTIGATE: 'INVESTIGATE',
+    RESET: 'PATROL',
+  }),
+  INVESTIGATE: Object.freeze({
+    SEE: 'STALK',
+    INVESTIGATE: 'INVESTIGATE',
+    ARRIVED: 'PATROL',
+    RESET: 'PATROL',
+  }),
+  STALK: Object.freeze({
+    LOST: 'SEARCH',
+    STARE: 'HUNT',
+    RESET: 'PATROL',
+  }),
+  HUNT: Object.freeze({
+    LOST: 'SEARCH',
+    RESET: 'PATROL',
+  }),
+  SEARCH: Object.freeze({
+    SEE: 'STALK',
+    INVESTIGATE: 'INVESTIGATE',
+    ARRIVED: 'PATROL',
+    RESET: 'PATROL',
+  }),
+});
 export class Hunter {
   constructor(city, x = -90, z = -90) {
     this.city = city; this.x = x; this.z = z; this.yaw = 0;
@@ -8,8 +47,31 @@ export class Hunter {
     this.lastKnown = { x, z }; this.target = null; this.noiseSpike = 0;
   }
   reset(x = -90, z = -90) {
-    this.x = x; this.z = z; this.state = 'PATROL'; this.timer = 0; this.stare = 0;
-    this.wpi = 0; this.target = null; this.lastKnown = { x, z };
+    this.x = x; this.z = z;
+    if (!this.transition('RESET')) { this.state = 'PATROL'; this.timer = 0; this.stare = 0; }
+    this.yaw = 0; this.wpi = 0; this.target = null;
+    this.lastKnown = { x, z }; this.noiseSpike = 0;
+  }
+  // Single entry point for all state changes. Unknown / inapplicable
+  // events are no-ops (return false, leaving state/timer/stare/target
+  // untouched). On a valid transition, timer and stare are reset cleanly
+  // and, when given, target is replaced.
+  transition(event, target = null) {
+    const next = HUNTER_SM[this.state]?.[event];
+    if (!next) return false;
+    this.state = next;
+    this.timer = 0;
+    this.stare = 0;
+    if (target) this.target = target;
+    return true;
+  }
+  // Backwards-compatible alias: map a desired state back to the event
+  // that reaches it from the current state, then go through transition().
+  // States with no table route from the current state are left untouched.
+  setState(s, target = null) {
+    for (const [event, next] of Object.entries(HUNTER_SM[this.state] ?? {})) {
+      if (next === s && this.transition(event, target)) return;
+    }
   }
   detectionRange(player, phase = 0) {
     let r = 14 * (1 + phase * 0.06);
@@ -24,7 +86,7 @@ export class Hunter {
     return d < this.detectionRange(player, phase) && hasLOS(this.x, this.z, player.x, player.z, this.city.colliders);
   }
   investigateAt(x, z) {
-    if (['PATROL', 'SEARCH', 'INVESTIGATE'].includes(this.state)) this.setState('INVESTIGATE', { x, z });
+    this.transition('INVESTIGATE', { x, z });
     return this.state === 'INVESTIGATE';
   }
   hear(player) {
@@ -40,7 +102,6 @@ export class Hunter {
     moveCircle(this, (dx / d) * speed * dt, (dz / d) * speed * dt, 0.6, this.city);
     return false;
   }
-  setState(s, target = null) { this.state = s; this.timer = 0; if (target) this.target = target; }
   update(dt, player, phase = 0) {
     if (this.noiseSpike > 0) this.noiseSpike -= dt;
     const d = dist(this.x, this.z, player.x, player.z);
@@ -49,36 +110,36 @@ export class Hunter {
     if (sees) this.lastKnown = { x: player.x, z: player.z };
     switch (this.state) {
       case 'PATROL': {
-        if (sees) { this.setState('STALK'); break; }
-        if (this.hear(player)) { this.setState('INVESTIGATE', { x: player.x, z: player.z }); break; }
+        if (sees) { this.transition('SEE'); break; }
+        if (this.hear(player)) { this.transition('HEAR', { x: player.x, z: player.z }); break; }
         const wp = this.city.waypoints[this.wpi % this.city.waypoints.length];
         if (this.walkToward(wp.x, wp.z, 1.8 * speedMul, dt)) { this.timer += dt; if (this.timer > 1.2) { this.wpi++; this.timer = 0; } }
         break;
       }
       case 'INVESTIGATE': {
-        if (sees) { this.setState('STALK'); break; }
+        if (sees) { this.transition('SEE'); break; }
         if (this.walkToward(this.target.x, this.target.z, 3.4 * speedMul, dt)) {
-          this.timer += dt; if (this.timer > 1.5) this.setState('PATROL');
+          this.timer += dt; if (this.timer > 1.5) this.transition('ARRIVED');
         }
         break;
       }
       case 'STALK': {
         this.faceToward(player.x, player.z);
         this.stare += dt;
-        if (!sees) { this.setState('SEARCH', { x: this.lastKnown.x, z: this.lastKnown.z }); break; }
-        if (this.stare > 0.9) { this.setState('HUNT'); this.stare = 0; }
+        if (!sees) { this.transition('LOST', { x: this.lastKnown.x, z: this.lastKnown.z }); break; }
+        if (this.stare > 0.9) this.transition('STARE');
         else this.walkToward(player.x, player.z, 0.7 * speedMul, dt);
         break;
       }
       case 'HUNT': {
-        if (!sees) { this.setState('SEARCH', { x: this.lastKnown.x, z: this.lastKnown.z }); break; }
+        if (!sees) { this.transition('LOST', { x: this.lastKnown.x, z: this.lastKnown.z }); break; }
         this.walkToward(player.x, player.z, 4.6, dt);
         break;
       }
       case 'SEARCH': {
-        if (sees) { this.setState('STALK'); break; }
+        if (sees) { this.transition('SEE'); break; }
         if (this.walkToward(this.target.x, this.target.z, 2.6 * speedMul, dt)) {
-          this.timer += dt; if (this.timer > 3) this.setState('PATROL');
+          this.timer += dt; if (this.timer > 3) this.transition('ARRIVED');
         }
         break;
       }
