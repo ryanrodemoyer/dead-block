@@ -61,6 +61,18 @@ export function findClearSpot(px, pz, colliders, roadLines, { minClearance = POI
   }
   return { x: px, z: pz };
 }
+// Min gap (m) between any two static colliders. A 0.6 m-radius circle
+// needs >= 1.2 m to fit between two boxes; 1.4 m leaves margin so
+// iterative resolveCircle() can always settle outside both. Gap is the
+// Euclidean distance between the AABBs (0 when they overlap on both axes).
+const PROP_MIN_GAP = 1.4;
+function gapOk(c, colliders) {
+  return colliders.every((o) => {
+    const dx = Math.max(c.minX - o.maxX, o.minX - c.maxX);
+    const dz = Math.max(c.minZ - o.maxZ, o.minZ - c.maxZ);
+    return Math.hypot(Math.max(dx, 0), Math.max(dz, 0)) >= PROP_MIN_GAP;
+  });
+}
 export function generateCity(seed = 1337) {
   const rng = mulberry32(seed);
   const buildings = [], colliders = [], lamps = [], cars = [], barricades = [], hidingSpots = [], rubble = [];
@@ -71,7 +83,9 @@ export function generateCity(seed = 1337) {
     if ((i === 2 || i === 3) && (j === 2 || j === 3)) continue;
     for (let sx = -1; sx <= 1; sx += 2) for (let sz = -1; sz <= 1; sz += 2) {
       if (rng() < 0.12) continue; // ruined / vacant lot
-      const w = 9 + rng() * 3, d = 9 + rng() * 3, h = 12 + rng() * 26;
+      // Cap at 9.4: quadrant centres are 11.2 m apart, so neighbouring
+      // buildings in a block keep >= 1.8 m between them (a 0.6 m circle fits).
+      const w = 9 + rng() * 0.4, d = 9 + rng() * 0.4, h = 12 + rng() * 26;
       const x = cx + sx * 5.6, z = cz + sz * 5.6;
       const b = { x, z, w, d, h, seed: rng(), tone: 0.75 + rng() * 0.5 };
       buildings.push(b);
@@ -81,22 +95,21 @@ export function generateCity(seed = 1337) {
     if (rng() < 0.7) {
       const x = cx + (rng() - 0.5) * 10, z = cz + BLOCK / 2 + 5.5;
       const car = { x, z, yaw: (rng() - 0.5) * 0.5, w: 1.9, l: 4.4, rust: rng(), dead: rng() < 0.4 };
-      cars.push(car);
-      // Exact rendered footprint (body: l along x, w along z), not an approx.
-      colliders.push({ minX: x - car.l / 2, maxX: x + car.l / 2, minZ: z - car.w / 2, maxZ: z + car.w / 2, kind: 'car' });
+      const cc = { minX: x - car.l / 2, maxX: x + car.l / 2, minZ: z - car.w / 2, maxZ: z + car.w / 2, kind: 'car' };
+      if (gapOk(cc, colliders)) { cars.push(car); colliders.push(cc); }
     }
     if (rng() < 0.55) {
       const x = cx + (rng() - 0.5) * 12, z = cz - BLOCK / 2 - 4.5;
-      barricades.push({ x, z, yaw: 0 });
-      colliders.push({ minX: x - 1.8, maxX: x + 1.8, minZ: z - 0.5, maxZ: z + 0.5, kind: 'barricade' });
+      const bc2 = { minX: x - 1.8, maxX: x + 1.8, minZ: z - 0.5, maxZ: z + 0.5, kind: 'barricade' };
+      if (gapOk(bc2, colliders)) { barricades.push({ x, z, yaw: 0 }); colliders.push(bc2); }
     }
     if (rng() < 0.6) {
       // Dumpsters are solid: carry their rendered footprint and a matching
       // collider, otherwise the player/Hunter clip straight through the
       // green boxes. Hidden-ness is crouching beside one, not inside it.
       const h = { x: cx + (rng() - 0.5) * 14, z: cz + BLOCK / 2 + 3.2, kind: 'dumpster', w: 2.6, d: 1.4 };
-      hidingSpots.push(h);
-      colliders.push({ minX: h.x - h.w / 2, maxX: h.x + h.w / 2, minZ: h.z - h.d / 2, maxZ: h.z + h.d / 2, kind: 'dumpster' });
+      const dc = { minX: h.x - h.w / 2, maxX: h.x + h.w / 2, minZ: h.z - h.d / 2, maxZ: h.z + h.d / 2, kind: 'dumpster' };
+      if (gapOk(dc, colliders)) { hidingSpots.push(h); colliders.push(dc); }
     }
     if (rng() < 0.8) rubble.push({ x: cx + (rng() - 0.5) * 12, z: cz + BLOCK / 2 + 4.5, seed: rng() });
   }
@@ -107,12 +120,13 @@ export function generateCity(seed = 1337) {
   // Guarantee readable props on the opening north avenue (x=0, spawn z=104 looking north).
   if (!cars.some((c) => Math.abs(c.x) < 9 && c.z > 40 && c.z < 85)) {
     const car = { x: 3.5, z: 68, yaw: 0.08, w: 1.9, l: 4.4, rust: 0.6, dead: true };
-    cars.push(car);
-    colliders.push({ minX: car.x - car.l / 2, maxX: car.x + car.l / 2, minZ: car.z - car.w / 2, maxZ: car.z + car.w / 2, kind: 'car' });
+    const gcc = { minX: car.x - car.l / 2, maxX: car.x + car.l / 2, minZ: car.z - car.w / 2, maxZ: car.z + car.w / 2, kind: 'car' };
+    if (gapOk(gcc, colliders)) { cars.push(car); colliders.push(gcc); }
   }
   if (!barricades.some((b) => Math.abs(b.x) < 9 && b.z > 80 && b.z < 95)) {
-    const b = { x: -3.5, z: 86, yaw: 0 }; barricades.push(b);
-    colliders.push({ minX: b.x - 1.8, maxX: b.x + 1.8, minZ: b.z - 0.5, maxZ: b.z + 0.5, kind: 'barricade' });
+    const b = { x: -3.5, z: 86, yaw: 0 };
+    const gbc = { minX: b.x - 1.8, maxX: b.x + 1.8, minZ: b.z - 0.5, maxZ: b.z + 0.5, kind: 'barricade' };
+    if (gapOk(gbc, colliders)) { barricades.push(b); colliders.push(gbc); }
   }
   if (!lamps.some((l) => Math.abs(l.x) < 12 && Math.abs(l.z - 72) < 8)) lamps.push({ x: 5.5, z: 72.5, phase: 0.7, intensity: 1.0 });
   const waypoints = [];

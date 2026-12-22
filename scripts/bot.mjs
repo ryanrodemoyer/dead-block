@@ -114,6 +114,18 @@ const normAngle = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Mat
 const hunterDist = (g) => Math.hypot(g.hunter.x - g.player.x, g.hunter.z - g.player.z);
 const hunterSees = (g) => hasLOS(g.hunter.x, g.hunter.z, g.player.x, g.player.z, g.city.colliders);
 
+// Player radius 0.6 (moveCircle in game-state.js) and bounds +/-126
+// (city-gen.js HALF), verified against js/sim — see tests/fuzz.test.mjs.
+const PLAYER_RADIUS = 0.6;
+const CLIP_EPS = 0.05;
+function minColliderDist(x, z, colliders) {
+  let best = Infinity;
+  for (const c of colliders) {
+    const cx = Math.max(c.minX, Math.min(x, c.maxX)), cz = Math.max(c.minZ, Math.min(z, c.maxZ));
+    best = Math.min(best, Math.hypot(x - cx, z - cz)); // 0 if inside the AABB
+  }
+  return best;
+}
 function checkInvariants(g, ctx) {
   const p = g.player; let ok = true;
   if (![p.x, p.z, p.yaw, p.stamina, p.breath].every(Number.isFinite)) ok = false;
@@ -121,7 +133,21 @@ function checkInvariants(g, ctx) {
   if (!(p.breath >= 0 && p.breath <= 100)) ok = false;
   for (const r of g.city.relays) if (!(r.progress >= 0 && r.progress <= 1)) ok = false;
   if (g.tuning && !(g.tuning.progress >= 0 && g.tuning.progress <= 1)) ok = false;
-  if (!ok) ctx.violations.push({ step: ctx.steps, state: g.state, x: p.x, z: p.z, stamina: p.stamina, breath: p.breath });
+  // Per-step player clipping & bounds: clampBounds keeps the centre within
+  // [bound + radius, bound - radius]; resolveCircle keeps dist >= radius.
+  const { bounds, colliders } = g.city;
+  const inBounds = p.x >= bounds.minX + PLAYER_RADIUS - CLIP_EPS && p.x <= bounds.maxX - PLAYER_RADIUS + CLIP_EPS &&
+    p.z >= bounds.minZ + PLAYER_RADIUS - CLIP_EPS && p.z <= bounds.maxZ - PLAYER_RADIUS + CLIP_EPS;
+  const dist = minColliderDist(p.x, p.z, colliders);
+  if (!inBounds || dist < PLAYER_RADIUS - CLIP_EPS) {
+    const nearest = colliders.reduce((a, c) => {
+      const cx = Math.max(c.minX, Math.min(p.x, c.maxX)), cz = Math.max(c.minZ, Math.min(p.z, c.maxZ));
+      return Math.hypot(p.x - cx, p.z - cz) < Math.hypot(p.x - Math.max(a.minX, Math.min(p.x, a.maxX)), p.z - Math.max(a.minZ, Math.min(p.z, a.maxZ))) ? c : a;
+    }, colliders[0]);
+    ok = false;
+    ctx.violations.push({ step: ctx.steps, invariant: !inBounds ? 'player.out-of-bounds' : 'player.collider-overlap', state: g.state, x: p.x, z: p.z, stamina: p.stamina, breath: p.breath, dist, radius: PLAYER_RADIUS, bounds, collider: nearest ? { kind: nearest.kind, minX: nearest.minX, maxX: nearest.maxX, minZ: nearest.minZ, maxZ: nearest.maxZ } : null });
+  }
+  if (!ok && ctx.violations.at(-1)?.step !== ctx.steps) ctx.violations.push({ step: ctx.steps, state: g.state, x: p.x, z: p.z, stamina: p.stamina, breath: p.breath });
   return ok;
 }
 

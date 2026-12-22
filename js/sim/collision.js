@@ -1,21 +1,29 @@
 // Circle-vs-AABB collision, segment-vs-AABB LOS, bounds clamp. Zero DOM.
 export function resolveCircle(pos, radius, colliders) {
-  for (const c of colliders) {
-    const cx = Math.max(c.minX, Math.min(pos.x, c.maxX));
-    const cz = Math.max(c.minZ, Math.min(pos.z, c.maxZ));
-    let dx = pos.x - cx, dz = pos.z - cz;
-    const d2 = dx * dx + dz * dz;
-    if (d2 > radius * radius) continue;
-    if (d2 > 1e-9) {
-      const d = Math.sqrt(d2), push = radius - d;
-      pos.x += (dx / d) * push; pos.z += (dz / d) * push;
-    } else {
-      // Centre inside box: push along smallest penetration axis.
-      const pl = pos.x - c.minX, pr = c.maxX - pos.x, pn = pos.z - c.minZ, pf = c.maxZ - pos.z;
-      const m = Math.min(pl, pr, pn, pf);
-      if (m === pl) pos.x = c.minX - radius; else if (m === pr) pos.x = c.maxX + radius;
-      else if (m === pn) pos.z = c.minZ - radius; else pos.z = c.maxZ + radius;
+  // Multi-pass: pushing out of one collider can push the circle back into
+  // an earlier one (e.g. a barricade behind a car). Repeat until a full
+  // pass pushes nothing, or the pass cap is hit.
+  for (let pass = 0; pass < 4; pass++) {
+    let pushed = false;
+    for (const c of colliders) {
+      const cx = Math.max(c.minX, Math.min(pos.x, c.maxX));
+      const cz = Math.max(c.minZ, Math.min(pos.z, c.maxZ));
+      let dx = pos.x - cx, dz = pos.z - cz;
+      const d2 = dx * dx + dz * dz;
+      if (d2 > radius * radius) continue;
+      pushed = true;
+      if (d2 > 1e-9) {
+        const d = Math.sqrt(d2), push = radius - d;
+        pos.x += (dx / d) * push; pos.z += (dz / d) * push;
+      } else {
+        // Centre inside box: push along smallest penetration axis.
+        const pl = pos.x - c.minX, pr = c.maxX - pos.x, pn = pos.z - c.minZ, pf = c.maxZ - pos.z;
+        const m = Math.min(pl, pr, pn, pf);
+        if (m === pl) pos.x = c.minX - radius; else if (m === pr) pos.x = c.maxX + radius;
+        else if (m === pn) pos.z = c.minZ - radius; else pos.z = c.maxZ + radius;
+      }
     }
+    if (!pushed) break;
   }
   return pos;
 }
