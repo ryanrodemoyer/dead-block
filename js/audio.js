@@ -8,6 +8,7 @@ export class AudioEngine {
     this.prevExhausted = false; this.prevPhase = 0; this.prevShatter = null;
     this.lastHiss = 0; this.lastBoot = 0; this.lastPing = 0; this.lastFoghorn = 0; this.lastChaseSnap = 0;
     this.prevHunterDist = Infinity; this.prevHunterState = ''; this.prevLogsFound = 0;
+    this.prevSpotterStates = new Map(); this._prevLastEvent = null; this.lastSpotterChirp = 0;
     this.humGain = null; this.humPan = null; this.staticGain = null; this.droneGains = [];
   }
   // Reset all edge latches / cooldown timers to constructor values and zero
@@ -18,6 +19,7 @@ export class AudioEngine {
     this.prevHunterDist = Infinity; this.prevHunterState = ''; this.prevLogsFound = 0;
     this.lastBeat = 0; this.stepAcc = 0; this.lastHiss = 0;
     this.lastBoot = 0; this.lastPing = 0; this.lastFoghorn = 0; this.lastChaseSnap = 0;
+    this.prevSpotterStates = new Map(); this._prevLastEvent = null; this.lastSpotterChirp = 0;
     for (const g of [this.humGain, this.staticGain, this.windGain, ...this.droneGains]) {
       if (!g?.gain) continue;
       g.gain.value = 0;
@@ -172,6 +174,17 @@ export class AudioEngine {
     p.pan.value = pan; o.connect(g); g.connect(p); p.connect(this.worldFilter);
     o.start(t0); lfo.start(t0); o.stop(t0 + 1.55); lfo.stop(t0 + 1.55);
   }
+  _spotterLockTone(pan) {
+    if (!this.ctx) return;
+    const t0 = this.ctx.currentTime;
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain(), p = this.ctx.createStereoPanner();
+    o.type = 'sine'; o.frequency.setValueAtTime(340, t0); o.frequency.exponentialRampToValueAtTime(620, t0 + 0.45);
+    g.gain.setValueAtTime(0.001, t0); g.gain.exponentialRampToValueAtTime(0.12, t0 + 0.12);
+    g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.5);
+    p.pan.value = pan;
+    o.connect(g); g.connect(p); p.connect(this.worldFilter); o.start(t0); o.stop(t0 + 0.55);
+  }
+  _spotterChirp() { this.blip(880, 0.06, 0.18); this.blip(1174, 0.06, 0.18, 'sine', null, 0.09); }
   update(game, dt, time) {
     if (!this.ctx || !game?.player) return;
     const p = game.player, t = this.ctx.currentTime;
@@ -188,6 +201,8 @@ export class AudioEngine {
       this.prevShatter = game.lastShatter ?? null;
       this.prevLogsFound = game.stats?.logsFound || 0;
       if (game.hunter) { this.prevHunterDist = hunterDist(game.hunter, p); this.prevHunterState = game.hunter.state; }
+      for (const s of game.spotters || []) this.prevSpotterStates.set(s.id, s.state);
+      this._prevLastEvent = game.lastEvent ?? null;
       return;
     }
     this._restoreBeds();
@@ -229,6 +244,21 @@ export class AudioEngine {
     const enteredChase = (game.hunter.state === 'STALK' || game.hunter.state === 'HUNT') && this.prevHunterState !== game.hunter.state;
     if (enteredChase && time - this.lastChaseSnap > 2) { this.lastChaseSnap = time; this._chaseSnap(pan); }
     this.prevHunterDist = d; this.prevHunterState = game.hunter.state;
+    // --- Spotters: rising lock tone + double-chirp ping ---
+    {
+      let chirp = false;
+      if (game.lastEvent === 'spotter_ping' && this._prevLastEvent !== 'spotter_ping') chirp = true;
+      this._prevLastEvent = game.lastEvent ?? null;
+      for (const s of game.spotters || []) {
+        const prev = this.prevSpotterStates.get(s.id);
+        if (s.active === true && prev !== undefined) {
+          if (s.state === 'LOCKING' && prev !== 'LOCKING') this._spotterLockTone(this._panFor(game, s.x, s.z));
+          if ((s.state === 'REPORT' || s.state === 'COOLDOWN') && prev === 'LOCKING') chirp = true;
+        }
+        this.prevSpotterStates.set(s.id, s.state);
+      }
+      if (chirp && time - this.lastSpotterChirp > 0.3) { this.lastSpotterChirp = time; this._spotterChirp(); }
+    }
     // Relay beacon ping: nearest unactivated relay within 28m.
     if (time - this.lastPing > 3.5) {
       for (const r of game.city.relays || []) {

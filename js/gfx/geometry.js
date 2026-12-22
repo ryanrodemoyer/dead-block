@@ -186,6 +186,55 @@ export function npcGeometry(coat = [0.35, 0.25, 0.15], skin = [0.48, 0.38, 0.3])
   addBox(g, 0, 1.99, 0, 0.29, 0.1, 0.29, [0.12, 0.1, 0.09], 7); // hair / cap
   return g;
 }
+// The Clerk / Spotter: ~1.7m crouched boxy sentinel on spindly tripod legs —
+// deliberately squat/wide vs the tall slender Auditor. Front is -Z (modelMat yaw).
+// Lens + ground sweep-cone are separate buffers so renderer can recolour/pulse
+// the lens by state without rebuilding the body. Cone colours are type-7 (muted,
+// lit) so the wedge reads as a faint ground wash, not a neon slab.
+export function spotterBodyGeometry(coneColor = [0.5, 0.3, 0.07]) {
+  const g = createGeo();
+  const dark = [0.05, 0.05, 0.06], hull = [0.16, 0.16, 0.17], trim = [0.28, 0.26, 0.22];
+  addShadow(g, 0, 0, 1.3, 1.3);
+  // Sweeping ground cone (half-angle 0.55 rad, 9m) fanned from just ahead of lens.
+  const origin = [0, 0.04, -0.45], pts = [];
+  for (let i = 0; i <= 3; i++) {
+    const a = -0.55 + (i / 3) * 1.1, fx = Math.sin(a), fz = -Math.cos(a);
+    pts.push([fx * 9, 0.04, -0.45 + fz * 9]);
+  }
+  for (let i = 0; i < 3; i++) quad(g, origin, pts[i], pts[i + 1], origin, [0, 1, 0], coneColor, 7);
+  // 4 spindly tripod/quad legs + feet (offset hips, thin shafts).
+  for (const [lx, lz] of [[-0.32, -0.28], [0.32, -0.28], [-0.3, 0.3], [0.3, 0.3]]) {
+    addBox(g, lx, 0.45, lz, 0.09, 0.9, 0.09, dark, 7);
+    addBox(g, lx, 0.05, lz, 0.24, 0.1, 0.24, dark, 7);
+  }
+  addBox(g, 0, 0.92, 0, 0.2, 0.24, 0.2, hull, 7); // hip block
+  addBox(g, 0, 1.08, 0, 0.92, 0.28, 0.78, hull, 7); // crouched skirt / chassis
+  addBox(g, 0, 1.34, 0, 0.78, 0.48, 0.62, trim, 7); // boxy torso
+  addBox(g, 0, 1.62, 0, 0.6, 0.16, 0.5, hull, 7); // top cap
+  addBox(g, 0, 1.7, -0.05, 0.07, 0.22, 0.07, dark, 7); // antenna stub -> ~1.81 tip, body ~1.7
+  addBox(g, -0.42, 1.34, 0, 0.12, 0.4, 0.3, dark, 7); // side cheek panels
+  addBox(g, 0.42, 1.34, 0, 0.12, 0.4, 0.3, dark, 7);
+  addBox(g, 0, 1.34, -0.34, 0.44, 0.3, 0.1, dark, 7); // lens housing / brow
+  addBox(g, -0.24, 1.2, -0.2, 0.1, 0.18, 0.4, dark, 7); // sensor arms
+  addBox(g, 0.24, 1.2, -0.2, 0.1, 0.18, 0.4, dark, 7);
+  return g;
+}
+// Pivoting optic lens cap (front, -Z): type 6 = shader-forced bright amber;
+// crimson/slate use type 7 so vColor survives (cap 0.55 still reads hot vs body).
+export function spotterLensGeometry(kind = 'amber') {
+  const g = createGeo();
+  if (kind === 'crimson') {
+    addBox(g, 0, 1.34, -0.42, 0.34, 0.24, 0.12, [1, 0.14, 0.1], 7);
+    addBox(g, 0, 1.34, -0.5, 0.18, 0.12, 0.06, [1, 0.3, 0.22], 7);
+  } else if (kind === 'slate') {
+    addBox(g, 0, 1.34, -0.42, 0.34, 0.24, 0.12, [0.22, 0.25, 0.3], 7);
+    addBox(g, 0, 1.34, -0.5, 0.18, 0.12, 0.06, [0.3, 0.33, 0.38], 7);
+  } else { // amber
+    addBox(g, 0, 1.34, -0.42, 0.34, 0.24, 0.12, [1, 0.62, 0.22], 6);
+    addBox(g, 0, 1.34, -0.5, 0.18, 0.12, 0.06, [1, 0.72, 0.3], 6);
+  }
+  return g;
+}
 export function particleGeometry(count = 420) {
   const pos = [], seed = [];
   for (let i = 0; i < count; i++) { pos.push((Math.random() - 0.5) * 250, Math.random() * 12 + 0.3, (Math.random() - 0.5) * 250); seed.push(Math.random()); }

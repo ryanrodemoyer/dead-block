@@ -107,6 +107,25 @@ export class Radar {
       ctx.beginPath(); ctx.roundRect?.(gx - 17, gy - 7, 34, 14, 7); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#123'; ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('GATE', gx, gy + 0.5);
     }
+    // --- Spotters: small crisp diamonds (vs Auditor's fuzzy cloud) ---
+    for (const s of game.spotters || []) {
+      if (s.active !== true) continue;
+      const sd = Math.hypot(s.x - p.x, s.z - p.z);
+      if (sd > 45 && !game.extractionUnlocked) continue;
+      const q = this._proj(s.x - p.x, s.z - p.z, p.yaw, R), sx = cx + q.x, sy = cy + q.y;
+      if (s.lastPing && typeof game.time === 'number') { // fading ring at ping coords
+        const age = game.time - s.lastPing.time;
+        if (age >= 0 && age < 2) {
+          const pq = this._proj(s.lastPing.x - p.x, s.lastPing.z - p.z, p.yaw, R);
+          ctx.save(); ctx.globalAlpha = 0.55 * (1 - age / 2); ctx.strokeStyle = '#ff4a3a'; ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.arc(cx + pq.x, cy + pq.y, 4 + age * 7, 0, TAU); ctx.stroke(); ctx.restore();
+        }
+      }
+      const locking = s.state === 'LOCKING' || s.state === 'REPORT';
+      const color = locking ? (Math.floor(t * 4) % 2 ? '#ff4a3a' : '#8f1f16') : s.state === 'COOLDOWN' ? '#8a8f94' : '#ffb85c';
+      ctx.save(); ctx.fillStyle = color; ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(sx, sy - 4); ctx.lineTo(sx + 4, sy); ctx.lineTo(sx, sy + 4); ctx.lineTo(sx - 4, sy); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+    }
     // --- Auditor fuzzy cloud (last-seen, pulsing) ---
     if (danger && this._last) {
       const q = this._proj(this._last.x - p.x, this._last.z - p.z, p.yaw, R);
