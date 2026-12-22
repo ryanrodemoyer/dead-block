@@ -103,9 +103,9 @@ export class Renderer {
       if (dh < 22) { const stutter = Math.sin(time * 17 + l.phase * 13) * Math.sin(time * 5.3 + l.phase); inten = stutter > 0.35 ? 0.12 : inten * (0.15 + 0.35 * Math.abs(stutter)); }
       lights.push([l.x + 1.3, 4.85, l.z, inten]); cols.push([1.0, 0.6, 0.2]); }
     lights.push([state.hunter.x, 2.6, state.hunter.z, 0.5]); cols.push([0.7, 0.85, 1.0]);
-    for (const r of state.city.relays) { // beacon light at mast top (~10.15m), pulsing while unactivated
+    for (const r of state.city.relays) { // beacon light at mast top (39.6m), pulsing while unactivated
       const inten = r.active ? 2.2 : Math.max(0.4, 1.6 + Math.sin(time * 3.5 + r.x * 0.1) * 1.1);
-      lights.push([r.x, 10.15, r.z, inten]); cols.push(r.active ? [1, 0.4, 0.1] : [1, 0.6, 0.2]); }
+      lights.push([r.x, 39.6, r.z, inten]); cols.push(r.active ? [1, 0.4, 0.1] : [1, 0.6, 0.2]); }
     gl.uniform4fv(gl.getUniformLocation(this.prog, 'uLights'), new Float32Array(lights.flat()));
     gl.uniform3fv(gl.getUniformLocation(this.prog, 'uLightCol'), new Float32Array(cols.flat()));
     gl.uniform1i(gl.getUniformLocation(this.prog, 'uLightCount'), lights.length);

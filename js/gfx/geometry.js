@@ -112,16 +112,21 @@ export function cityGeometry(city) {
     addBox(g, l.x + 1.3, 4.7, l.z, 0.5, 0.14, 0.3, [0.12, 0.1, 0.08], 2);
   }
   for (const r of city.relays) {
-    addBox(g, r.x, 0.8, r.z, 1.2, 1.6, 0.5, [0.2, 0.18, 0.16], 2); // ground terminal (interact here)
-    // Tall radio mast (~10.4m): visible down avenues / over low rubble, unlike
-    // the old 2.85m cube hidden behind buildings and fog.
-    addBox(g, r.x, 5.0, r.z, 0.22, 10.0, 0.22, [0.13, 0.13, 0.14], 2); // mast pole
-    addBox(g, r.x, 7.6, r.z, 1.8, 0.12, 0.12, [0.13, 0.13, 0.14], 2); // crossarm
-    addBox(g, r.x, 8.8, r.z, 1.4, 0.12, 0.12, [0.13, 0.13, 0.14], 2); // crossarm
-    addBox(g, r.x + 0.7, 7.6, r.z, 0.1, 1.1, 0.1, [0.13, 0.13, 0.14], 2); // antenna stubs
-    addBox(g, r.x - 0.7, 7.6, r.z, 0.1, 1.1, 0.1, [0.13, 0.13, 0.14], 2);
-    addBox(g, r.x, 10.15, r.z, 0.45, 0.45, 0.45, [1, 0.62, 0.22], 4); // pulsing amber beacon (type 4)
-    addBox(g, r.x, 10.6, r.z, 0.06, 0.4, 0.06, [0.2, 0.2, 0.2], 2); // tip
+    // Clear ground terminal on a concrete pad (relays sit on open road
+    // intersections, >=2 m from every collider): readable from street level.
+    addShadow(g, r.x, r.z, 3.4, 3.4);
+    addBox(g, r.x, 0.06, r.z, 3.0, 0.12, 3.0, [0.34, 0.31, 0.28], 0); // concrete pad
+    addBox(g, r.x, 0.8, r.z, 1.4, 1.6, 0.7, [0.2, 0.18, 0.16], 2); // ground terminal (interact here)
+    addBox(g, r.x, 1.62, r.z, 1.44, 0.12, 0.74, [1, 0.62, 0.22], 6); // amber terminal cap
+    // Radio mast to 40.6 m: taller than the tallest possible building (38 m),
+    // so the pulsing amber beacon reads as a tower from down any avenue.
+    addBox(g, r.x, 20.0, r.z, 0.35, 40.0, 0.35, [0.13, 0.13, 0.14], 2); // mast pole
+    addBox(g, r.x, 30.0, r.z, 2.6, 0.14, 0.14, [0.13, 0.13, 0.14], 2); // crossarm
+    addBox(g, r.x, 34.5, r.z, 2.0, 0.14, 0.14, [0.13, 0.13, 0.14], 2); // crossarm
+    addBox(g, r.x + 1.0, 30.0, r.z, 0.12, 1.3, 0.12, [0.13, 0.13, 0.14], 2); // antenna stubs
+    addBox(g, r.x - 1.0, 30.0, r.z, 0.12, 1.3, 0.12, [0.13, 0.13, 0.14], 2);
+    addBox(g, r.x, 39.6, r.z, 0.6, 0.6, 0.6, [1, 0.62, 0.22], 4); // bright pulsing amber beacon (type 4)
+    addBox(g, r.x, 40.4, r.z, 0.08, 0.5, 0.08, [0.2, 0.2, 0.2], 2); // tip
   }
   for (const f of city.flares || []) {
     addShadow(g, f.x, f.z, 1.4, 1.4);

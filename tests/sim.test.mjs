@@ -224,4 +224,27 @@ t('snapshot exposes gen-5 fields', () => {
   assert.equal(s.player.breath, 100); assert.equal(s.player.holdingBreath, false); assert.equal(s.player.decoys, 3);
   assert.ok(s.compass.relays.length === 3 && s.compass.extraction && 'hunterNear' in s.compass);
 });
+t('relays/NPCs/logs clear, reachable within 3.2m, relays have road LOS (multi-seed)', () => {
+  const edgeDist = (x, z, cl) => { const cx = Math.max(cl.minX, Math.min(x, cl.maxX)), cz = Math.max(cl.minZ, Math.min(z, cl.maxZ)); return Math.hypot(x - cx, z - cz); };
+  const clearance = (p, city) => Math.min(...city.colliders.map((cl) => edgeDist(p.x, p.z, cl)));
+  const freeCell = (city, x, z) => x >= -125.4 && x <= 125.4 && z >= -125.4 && z <= 125.4 && city.colliders.every((cl) => edgeDist(x, z, cl) >= 0.6 - 1e-9);
+  for (const seed of [1337, 20261221, 42, 999]) {
+    const city = generateCity(seed);
+    // 1 m BFS from spawn through cells a 0.6 m player circle fits in.
+    const seen = new Set(['0,104']); const q = [[0, 104]];
+    while (q.length) { const [x, z] = q.shift();
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        const k = `${x + dx},${z + dz}`;
+        if (!seen.has(k) && freeCell(city, x + dx, z + dz)) { seen.add(k); q.push([x + dx, z + dz]); } } }
+    const reachableWithin32 = (p) => [...seen].some((k) => { const [x, z] = k.split(',').map(Number); return Math.hypot(x - p.x, z - p.z) < 3.2; });
+    for (const p of [...city.relays, ...city.npcs, ...city.logs])
+      assert.ok(clearance(p, city) >= 2.0, `seed ${seed}: ${p.id} at (${p.x}, ${p.z}) clearance ${clearance(p, city).toFixed(3)} < 2.0`);
+    for (const p of [...city.relays, ...city.npcs, ...city.logs])
+      assert.ok(reachableWithin32(p), `seed ${seed}: ${p.id} at (${p.x}, ${p.z}) has no reachable cell within 3.2 m`);
+    for (const r of city.relays) {
+      const los = city.roadLines.some((rx) => city.roadLines.some((rz) => hasLOS(rx, rz, r.x, r.z, city.colliders)));
+      assert.ok(los, `seed ${seed}: ${r.id} at (${r.x}, ${r.z}) has no LOS from any road intersection`);
+    }
+  }
+});
 console.log(`PASS ${n}/${n}`);

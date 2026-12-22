@@ -9,6 +9,58 @@ export function mulberry32(seed) {
   };
 }
 const PITCH = 36, BLOCK = 24, HALF = 126;
+// Edge clearance (m) from every collider a POI must keep so the player
+// (0.6 m circle, 3.2 m prompt radius) can walk completely around it.
+export const POI_MIN_CLEARANCE = 2.0;
+// Distance (m) a placed POI must keep from other placed POIs.
+const POI_MIN_SEPARATION = 3.0;
+export function edgeClearance(x, z, colliders) {
+  let m = Infinity;
+  for (const c of colliders) {
+    const cx = Math.max(c.minX, Math.min(x, c.maxX)), cz = Math.max(c.minZ, Math.min(z, c.maxZ));
+    m = Math.min(m, Math.hypot(x - cx, z - cz));
+  }
+  return m;
+}
+// Segment-vs-AABB hit test for building colliders only (mirrors hasLOS in
+// collision.js; duplicated here to keep city-gen import-free / DOM-free).
+function segHitsBuilding(x1, z1, x2, z2, c) {
+  let tmin = 0, tmax = 1;
+  const dx = x2 - x1, dz = z2 - z1;
+  for (const [p1, p2, mn, mx] of [[x1, x2, c.minX, c.maxX], [z1, z2, c.minZ, c.maxZ]]) {
+    const d = p2 - p1;
+    if (Math.abs(d) < 1e-9) { if (p1 < mn || p1 > mx) return false; }
+    else { let t1 = (mn - p1) / d, t2 = (mx - p1) / d; if (t1 > t2) [t1, t2] = [t2, t1];
+      tmin = Math.max(tmin, t1); tmax = Math.min(tmax, t2); if (tmin > tmax) return false; }
+  }
+  return true;
+}
+export function hasBuildingLOS(x1, z1, x2, z2, colliders) {
+  return !colliders.some((c) => c.kind === 'building' && segHitsBuilding(x1, z1, x2, z2, c));
+}
+// Deterministic POI placement: keep the preferred spot if it is clear, else
+// fall back to the nearest point on a road centreline (intersections first
+// by proximity) that clears every collider and, when requireLOS, sees at
+// least one road intersection. Road centrelines sit 18 m from block centres
+// while buildings reach at most 11.6 m, so intersections are intrinsically
+// clear; the search only has to dodge cars/barricades/dumpsters.
+export function findClearSpot(px, pz, colliders, roadLines, { minClearance = POI_MIN_CLEARANCE, requireLOS = false, reserved = [] } = {}) {
+  const ok = (x, z) => edgeClearance(x, z, colliders) >= minClearance
+    && reserved.every((p) => Math.hypot(x - p.x, z - p.z) >= POI_MIN_SEPARATION)
+    && (!requireLOS || roadLines.some((rx) => roadLines.some((rz) => hasBuildingLOS(rx, rz, x, z, colliders))));
+  if (ok(px, pz)) return { x: px, z: pz };
+  const candidates = [];
+  for (const r of roadLines) for (let t = -108; t <= 108; t += 3) {
+    candidates.push({ x: r, z: t }, { x: t, z: r });
+  }
+  candidates.sort((a, b) => Math.hypot(a.x - px, a.z - pz) - Math.hypot(b.x - px, b.z - pz));
+  for (const c of candidates) if (ok(c.x, c.z)) return c;
+  // Unreachable in practice (intersections always clear); last-resort grid scan.
+  for (let gx = -108; gx <= 108; gx += 2) for (let gz = -108; gz <= 108; gz += 2) {
+    if (ok(gx, gz)) return { x: gx, z: gz };
+  }
+  return { x: px, z: pz };
+}
 export function generateCity(seed = 1337) {
   const rng = mulberry32(seed);
   const buildings = [], colliders = [], lamps = [], cars = [], barricades = [], hidingSpots = [], rubble = [];
@@ -65,25 +117,36 @@ export function generateCity(seed = 1337) {
   if (!lamps.some((l) => Math.abs(l.x) < 12 && Math.abs(l.z - 72) < 8)) lamps.push({ x: 5.5, z: 72.5, phase: 0.7, intensity: 1.0 });
   const waypoints = [];
   for (const rx of roadLines) for (const rz of roadLines) waypoints.push({ x: rx, z: rz });
-  const npcs = [
-    { id: 'marta', name: 'Marta', x: -36, z: -30, lines: ['The lamps hum. They always hum before it comes.', 'I heard it counting the windows last night.', 'Stay low. Stay quiet. It listens for boots.'] },
-    { id: 'doss', name: 'Doss', x: 36, z: 30, lines: ['Three relays. That is all the city asks of you.', 'When the beacon wakes, it hears it too. Hurry.', 'The plaza floor is sunken for a reason. Old shelters.'] },
-    { id: 'ana', name: 'Ana', x: -72, z: 54, lines: ['I saw it stand at the overpass. It was taller than the signs.', 'Its eyes do not blink. Neither should you, when it stares.', 'North gate opens only when every relay sings.'] },
-    { id: 'pavel', name: 'Pavel', x: 72, z: -54, lines: ['I hid in a dumpster for two days. It walked past. Twice.', 'Crouching in the dark makes you furniture.', 'Ash falls where the wind wants. Fear falls where it wants.'] },
-    { id: 'iris', name: 'Iris', x: 18, z: -90, lines: ['Do not trust a quiet avenue. Quiet means it is close.', 'I left my radio on. It answered in my voice.', 'Go north when the relays burn amber. Go.'] },
+  // POIs are validated against every collider for every seed: preferred
+  // spots sit on road centrelines / intersections, and findClearSpot falls
+  // back to the nearest clear road point if a random car/barricade/dumpster
+  // ever lands nearby. Relays require road-intersection LOS. (Previously
+  // relays sat on block centres — inside buildings — and Iris at (18,-90)
+  // sat in the gap between four buildings with <0.8 m clearance.)
+  const reserved = [];
+  const place = (px, pz, opts) => { const p = findClearSpot(px, pz, colliders, roadLines, { ...opts, reserved }); reserved.push(p); return p; };
+  const relayDefs = [
+    { id: 'relay-west', px: -108, pz: -36 },
+    { id: 'relay-east', px: 108, pz: 36 },
+    { id: 'relay-south', px: 36, pz: 108 },
   ];
-  const relays = [
-    { id: 'relay-west', x: -90, z: -18, active: false },
-    { id: 'relay-east', x: 90, z: 18, active: false },
-    { id: 'relay-south', x: 18, z: 90, active: false },
+  const relays = relayDefs.map((d) => ({ id: d.id, ...place(d.px, d.pz, { requireLOS: true }), active: false }));
+  const npcDefs = [
+    { id: 'marta', name: 'Marta', px: -36, pz: -30, lines: ['The lamps hum. They always hum before it comes.', 'I heard it counting the windows last night.', 'Stay low. Stay quiet. It listens for boots.'] },
+    { id: 'doss', name: 'Doss', px: 36, pz: 30, lines: ['Three relays. That is all the city asks of you.', 'When the beacon wakes, it hears it too. Hurry.', 'The plaza floor is sunken for a reason. Old shelters.'] },
+    { id: 'ana', name: 'Ana', px: -72, pz: 54, lines: ['I saw it stand at the overpass. It was taller than the signs.', 'Its eyes do not blink. Neither should you, when it stares.', 'North gate opens only when every relay sings.'] },
+    { id: 'pavel', name: 'Pavel', px: 72, pz: -54, lines: ['I hid in a dumpster for two days. It walked past. Twice.', 'Crouching in the dark makes you furniture.', 'Ash falls where the wind wants. Fear falls where it wants.'] },
+    { id: 'iris', name: 'Iris', px: 36, pz: -108, lines: ['Do not trust a quiet avenue. Quiet means it is close.', 'I left my radio on. It answered in my voice.', 'Go north when the relays burn amber. Go.'] },
   ];
+  const npcs = npcDefs.map((d) => ({ id: d.id, name: d.name, ...place(d.px, d.pz), lines: d.lines }));
   // Field Tape Logs: plaza + open road intersections (clear of building footprints).
-  const logs = [
-    { id: 'log-plaza', x: -14, z: 14, collected: false, line: '...tape hiss... "It audited the plaza at dawn. Every window. Every door."' },
-    { id: 'log-avenue', x: 0, z: 54, collected: false, line: '...tape hiss... "The lamps hum a half-note lower when it is near. Count the hum."' },
-    { id: 'log-east', x: 36, z: -36, collected: false, line: '...tape hiss... "A bottle rolling is a lie it believes. Throw one. Then run."' },
-    { id: 'log-west', x: -72, z: 36, collected: false, line: '...tape hiss... "It writes names in the ledger. Do not let it finish your page."' },
+  const logDefs = [
+    { id: 'log-plaza', px: -14, pz: 14, line: '...tape hiss... "It audited the plaza at dawn. Every window. Every door."' },
+    { id: 'log-avenue', px: 0, pz: 54, line: '...tape hiss... "The lamps hum a half-note lower when it is near. Count the hum."' },
+    { id: 'log-east', px: 36, pz: -36, line: '...tape hiss... "A bottle rolling is a lie it believes. Throw one. Then run."' },
+    { id: 'log-west', px: -72, pz: 36, line: '...tape hiss... "It writes names in the ledger. Do not let it finish your page."' },
   ];
+  const logs = logDefs.map((d) => ({ id: d.id, ...place(d.px, d.pz), collected: false, line: d.line }));
   // Warm hazard flares on key sightlines (visual leading lines through the fog).
   const flares = [
     { id: 'flare-avenue', x: 0, z: 36 },
