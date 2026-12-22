@@ -6,7 +6,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, dirname } from 'node:path';
+import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { get as httpGet } from 'node:http';
 import { createServer } from 'node:net';
@@ -15,10 +15,12 @@ import { hasLOS } from '../js/sim/collision.js';
 
 const freePort = () => new Promise((res, rej) => { const s = createServer(); s.once('error', rej); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const OUT = join(ROOT, 'artifacts', 'relays');
+// Parallel-safe: free port unless PORT is explicitly set (never hardcode 4190/4191),
+// and OUT_DIR unless unset (default artifacts/relays).
+const OUT = process.env.OUT_DIR ? resolve(ROOT, process.env.OUT_DIR) : join(ROOT, 'artifacts', 'relays');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
-const PORT = 4191; let DBG;
+let PORT, DBG;
 let server, chrome, ws, seq = 0; const pending = new Map(); const consoleErrors = [];
 async function waitFor(fn, label, timeout = 20000) {
   const end = Date.now() + timeout;
@@ -172,20 +174,23 @@ async function walkAndCapture(cdp, relay, staticInfo) {
 
 async function main() {
   mkdirSync(OUT, { recursive: true });
+  PORT = process.env.PORT ? Number(process.env.PORT) : await freePort();
   server = spawn(process.execPath, ['server.mjs'], { cwd: ROOT, env: { ...process.env, PORT: String(PORT) }, stdio: 'ignore' });
   await waitFor(async () => httpOk(`http://127.0.0.1:${PORT}/`), 'server');
   DBG = await freePort();
   const profile = mkdtempSync(join(tmpdir(), 'deadblock-relays-chrome-'));
   chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${DBG}`, '--remote-debugging-address=127.0.0.1',
     '--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
-    '--window-size=1280,720', `--user-data-dir=${profile}`, `http://127.0.0.1:${PORT}/`], { stdio: 'ignore' });
+    '--window-size=1280,720', `--user-data-dir=${profile}`, `http://127.0.0.1:${PORT}/?agent=1`], { stdio: 'ignore' });
   const targets = await waitFor(async () => { const t = await httpGetJson(`http://127.0.0.1:${DBG}/json/list`); return t.find((x) => x.type === 'page') || null; }, 'chrome target');
   ws = new WebSocket(targets.webSocketDebuggerUrl); await new Promise((r) => ws.addEventListener('open', r, { once: true }));
   const cdp = new CDP(ws);
   await cdp.send('Page.enable'); await cdp.send('Runtime.enable'); await cdp.send('Log.enable');
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
-  await cdp.send('Page.navigate', { url: `http://127.0.0.1:${PORT}/` });
+  await cdp.send('Page.navigate', { url: `http://127.0.0.1:${PORT}/?agent=1` });
   await waitFor(async () => cdp.eval('!!window.__DEAD_BLOCK__'), 'API');
+  // Deterministic captures: freeze rAF auto-stepping; drive the sim only via stepSim().
+  try { await cdp.eval('window.__DEAD_BLOCK__.setFrozen?.(true)'); } catch {}
   await sleep(800);
   const landmarks = await cdp.eval('__DEAD_BLOCK__.getLandmarks()');
   const relays = city.relays.map((r) => ({ id: r.id, x: r.x, z: r.z, browser: landmarks.relays.find((b) => b.id === r.id) || null }));

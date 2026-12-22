@@ -5,7 +5,12 @@ import { UI } from './ui.js';
 const canvas = document.getElementById('gl');
 let game, renderer, audio, ui, errorCount = 0;
 window.addEventListener('error', (e) => { errorCount++; console.error(e.message); });
-const _seedParam = new URLSearchParams(location.search).get('seed');
+const params = new URLSearchParams(location.search);
+const isLocal = ['localhost', '127.0.0.1', ''].includes(location.hostname);
+const isDebug = isLocal || params.has('debug') || params.has('agent');
+let frozen = params.get('agent') === '1' || params.get('frozen') === '1';
+let lastStepMs = 0;
+const _seedParam = params.get('seed');
 const SEED = _seedParam === 'daily' ? Number(new Date().toISOString().slice(0, 10).replace(/-/g, '')) : (_seedParam !== null && _seedParam !== '' && Number.isFinite(Number(_seedParam)) ? Number(_seedParam) : 1337);
 const keys = new Set();
 // Touch state. Holds are keyed by pointerId so multi-touch fingers are
@@ -134,7 +139,7 @@ function loop(now) {
     if (sprintBtn) { sprintBtn.setAttribute('aria-pressed', 'false'); sprintBtn.classList.remove('active'); }
     syncTouchFromPointers();
   }
-  if (game.state === 'playing') { const before = game.hunter.state; game.step(dt, input()); if (game.hunter.state === 'HUNT' && before !== 'HUNT') audio.sting(); }
+  if (game.state === 'playing' && !frozen) { const before = game.hunter.state; const t0 = performance.now(); game.step(dt, input()); lastStepMs = performance.now() - t0; if (game.hunter.state === 'HUNT' && before !== 'HUNT') audio.sting(); }
   if (game.state === 'captured' && prevState !== 'captured') { audio.sting(); const f = document.getElementById('flash'); if (f) { f.style.opacity = '0.85'; setTimeout(() => { f.style.opacity = '0'; }, 120); } }
   prevState = game.state;
   const p = game.player;
@@ -149,24 +154,37 @@ function loop(now) {
   ui?.update(game);
 }
 if (game) requestAnimationFrame(loop);
+const hudText = (id) => document.getElementById(id)?.textContent?.trim() ?? '';
+const hudOverlay = () => {
+  if (document.getElementById('title')?.style.display === 'flex') return 'title';
+  if (document.getElementById('end')?.style.display === 'flex') return 'end';
+  if (document.getElementById('pause')?.style.display === 'flex') return 'pause';
+  return game.state === 'title' ? 'title' : game.state === 'paused' ? 'pause' : (game.state === 'captured' || game.state === 'escaped') ? 'end' : 'none';
+};
 window.__DEAD_BLOCK__ = {
   getTelemetry() {
     const p = game.player, s = game.snapshot();
-    return { seed: game.city.seed, fps: frames.length ? Math.round(1000 / (percentile(0.5) || 16.7)) : 0, medianFrameMs: +percentile(0.5).toFixed(2), p95FrameMs: +percentile(0.95).toFixed(2), stepMs: 0, gameState: game.state, errorCount, logs: { found: game.stats.logsFound || 0, total: (game.city.logs || []).length }, player: { x: p.x, z: p.z, yaw: p.yaw, pitch: p.pitch, stamina: p.stamina, crouch: p.crouch, flashlight: p.flashlight, hidden: p.hidden, noise: p.noise, dread: p.dread, bpm: p.bpm, breath: p.breath, holdingBreath: p.holdingBreath, breathExhausted: p.breathExhausted, decoys: p.decoys }, tuning: s.tuning, phase: s.phase, stats: s.stats, radioTranscript: s.radioTranscript, compass: s.compass, hunter: s.hunter, npcs: { total: game.npcs.length, nearestDist: Math.min(...game.npcs.map((n) => Math.hypot(n.x - p.x, n.z - p.z))) }, relays: { active: game.city.relays.filter((r) => r.active).length, total: 3 }, extractionUnlocked: game.extractionUnlocked };
+    return { seed: game.city.seed, fps: frames.length ? Math.round(1000 / (percentile(0.5) || 16.7)) : 0, medianFrameMs: +percentile(0.5).toFixed(2), p95FrameMs: +percentile(0.95).toFixed(2), stepMs: +lastStepMs.toFixed(2), gameState: game.state, isDebug, frozen, errorCount, hud: { prompt: hudText('prompt'), objective: hudText('objective'), message: hudText('message'), dialogue: hudText('dialogue'), activeOverlay: hudOverlay() }, logs: { found: game.stats.logsFound || 0, total: (game.city.logs || []).length }, player: { x: p.x, z: p.z, yaw: p.yaw, pitch: p.pitch, stamina: p.stamina, crouch: p.crouch, flashlight: p.flashlight, hidden: p.hidden, noise: p.noise, dread: p.dread, bpm: p.bpm, breath: p.breath, holdingBreath: p.holdingBreath, breathExhausted: p.breathExhausted, decoys: p.decoys }, tuning: s.tuning, phase: s.phase, stats: s.stats, radioTranscript: s.radioTranscript, compass: s.compass, hunter: s.hunter, npcs: { total: game.npcs.length, nearestDist: Math.min(...game.npcs.map((n) => Math.hypot(n.x - p.x, n.z - p.z))) }, relays: { active: game.city.relays.filter((r) => r.active).length, total: 3 }, extractionUnlocked: game.extractionUnlocked };
   },
   getSnapshot() { return game.snapshot(); },
+  getPrompt() { return game.prompt?.() ?? null; },
+  getLandmarks() { return { npcs: game.npcs.map((n) => ({ id: n.id, name: n.name, x: n.x, z: n.z })), relays: game.city.relays.map((r) => ({ id: r.id, x: r.x, z: r.z })), logs: (game.city.logs || []).map((l) => ({ id: l.id, x: l.x, z: l.z, collected: l.collected })), flares: game.city.flares || [], extraction: game.city.extraction, hidingSpots: game.city.hidingSpots }; },
+  getCityBounds() { return game.city.bounds; },
+  touchState() { return { ...touch, sprintLatched, activePointers: [...touchPointers.entries()], lookActive: lookPointerId !== null }; },
+};
+if (isDebug) Object.assign(window.__DEAD_BLOCK__, {
+  setFrozen(v) { frozen = !!v; return frozen; },
+  isFrozen() { return frozen; },
   startGame() { audio?.unlock(); audio?.reset?.(); game.start(); },
+  restart() { audio?.reset?.(); game.restart(); },
+  reset(seed) { game = new Game(seed ?? SEED); renderer?.build(game.city); return game.snapshot(); },
   setPlayerPose(x, z, yaw = 0, pitch = 0) { game.setPlayerPose(x, z, yaw, pitch); },
   setHunterState(state, x, z) { game.setHunterState(state, x, z); },
   setCrouch(v) { game.setCrouch(v); },
   setFlashlight(v) { game.setFlashlight(v); },
-  interact() { return game.interact(); },
-  throwDecoy() { return game.throwDecoy(); },
   setHoldBreath(v) { game.setHoldBreath(v); },
   setTuning(v) { game.setTuning(v); },
-  touchState() { return { ...touch, sprintLatched, activePointers: [...touchPointers.entries()], lookActive: lookPointerId !== null }; },
-  stepSim(dt, count = 1, inp = {}) { for (let i = 0; i < count; i++) game.step(dt, inp); return game.snapshot(); },
-  restart() { audio?.reset?.(); game.restart(); },
-  getCityBounds() { return game.city.bounds; },
-  getLandmarks() { return { npcs: game.npcs.map((n) => ({ id: n.id, name: n.name, x: n.x, z: n.z })), relays: game.city.relays.map((r) => ({ id: r.id, x: r.x, z: r.z })), logs: (game.city.logs || []).map((l) => ({ id: l.id, x: l.x, z: l.z, collected: l.collected })), flares: game.city.flares || [], extraction: game.city.extraction, hidingSpots: game.city.hidingSpots }; },
-};
+  interact(instant = false) { return game.interact(instant); },
+  throwDecoy() { return game.throwDecoy(); },
+  stepSim(dt, count = 1, inp = {}) { const t0 = performance.now(); for (let i = 0; i < count; i++) game.step(dt, inp); lastStepMs = performance.now() - t0; return game.snapshot(); },
+});

@@ -178,6 +178,7 @@ export class Game {
       logs: (this.city.logs || []).map((l) => ({ id: l.id, x: l.x, z: l.z, collected: l.collected })),
       flares: (this.city.flares || []).map((f) => ({ id: f.id, x: f.x, z: f.z })),
       extractionUnlocked: this.extractionUnlocked, activeDialogue: this.activeDialogue, message: this.message,
+      lastEvent: this.lastEvent ?? null,
     };
   }
 }

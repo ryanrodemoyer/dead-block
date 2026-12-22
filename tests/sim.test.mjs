@@ -221,7 +221,7 @@ t('Field Tape Log pickup: +1 decoy, lore, stats.logsFound, no re-collect', () =>
 t('snapshot exposes gen-5 fields', () => {
   const g = mkGame(); const s = g.snapshot();
   assert.equal(s.phase, 0); assert.ok('tuning' in s && 'stats' in s && 'compass' in s && 'bottles' in s && 'lastShatter' in s && 'radioTranscript' in s);
-  assert.equal(s.player.breath, 100); assert.equal(s.player.holdingBreath, false); assert.equal(s.player.decoys, 3);
+  assert.equal(s.lastEvent, null); assert.equal(s.player.breath, 100); assert.equal(s.player.holdingBreath, false); assert.equal(s.player.decoys, 3);
   assert.ok(s.compass.relays.length === 3 && s.compass.extraction && 'hunterNear' in s.compass);
 });
 t('relays/NPCs/logs clear, reachable within 3.2m, relays have road LOS (multi-seed)', () => {
