@@ -2,6 +2,7 @@
 import { generateCity } from './city-gen.js';
 import { moveCircle, hasLOS, clampBounds } from './collision.js';
 import { Hunter, hunterDist } from './hunter-ai.js';
+import { createSpotters, SPOTTER_DECOY_RADIUS } from './spotter-ai.js';
 import { createNpcs, updateNpcs, nearestNpc, dialogueFor } from './npc-ai.js';
 import { RADIO_LINES, freshStats, updateBreath, updateTuning, updateBottles, compassData } from './thriller.js';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -23,6 +24,7 @@ export class Game {
     this.phase = 0; this.stats = freshStats();
     this.tuning = null; this.tuningOn = false; this.holdBreathOn = false; this.tuneLevel = 0;
     this.bottles = []; this.lastShatter = null; this.radioTranscript = null;
+    this.spotters = createSpotters(this.city); this._shatterSeen = null;
   }
   start() { this.reset(); this.state = 'playing'; }
   restart() { this.start(); }
@@ -167,12 +169,24 @@ export class Game {
     updateTuning(this, dt, wantTune);
     if (p.noiseSpike > 0) { p.noise = 1; p.noiseSpike -= dt; }
     updateBottles(this, dt);
+    // Decoy shatter pulls nearby PATROL spotters to INVESTIGATE (lens turns away).
+    if (this.lastShatter && this.lastShatter !== this._shatterSeen) {
+      this._shatterSeen = this.lastShatter;
+      for (const s of this.spotters) if (s.active && s.state === 'PATROL' && Math.hypot(s.x - this.lastShatter.x, s.z - this.lastShatter.z) <= SPOTTER_DECOY_RADIUS) s.investigateAt(this.lastShatter.x, this.lastShatter.z);
+    }
     const d = this.hunter.update(dt, p, this.phase, this.extractionUnlocked);
     if (d < this.stats.closestCall) this.stats.closestCall = d;
     updateNpcs(this.npcs, this.hunter, dt, this.time);
+    // Spotters report after the Hunter update so a ping takes effect next tick.
+    if (this.extractionUnlocked) for (const s of this.spotters) if (!s.active) s.active = true; // Relay 3/3 wakes the 2nd Clerk.
+    let spotterPing = false;
+    for (const s of this.spotters) {
+      const r = s.update(dt, p, this.time);
+      if (r?.reported) { this.hunter.investigateAt(r.x, r.z); this.lastEvent = 'spotter_ping'; spotterPing = true; }
+    }
     const stateWeight = { PATROL: 0, INVESTIGATE: 0.25, STALK: 0.55, HUNT: 1, SEARCH: 0.4 }[this.hunter.state] || 0;
     const proximity = clamp(1 - d / 30, 0, 1);
-    p.dread = clamp(stateWeight * 0.7 + proximity * 0.45, 0, 1);
+    p.dread = clamp(stateWeight * 0.7 + proximity * 0.45 + (spotterPing ? 0.15 : 0), 0, 1);
     const targetBpm = 62 + p.dread * 68 + (p.moving && sprinting ? 8 : 0);
     if (p.bpmSmooth === undefined) p.bpmSmooth = p.bpm;
     p.bpmSmooth += (targetBpm - p.bpmSmooth) * (1 - Math.exp(-8 * dt));
@@ -189,6 +203,7 @@ export class Game {
       player: { ...p },
       hunter: { state: this.hunter.state, x: this.hunter.x, z: this.hunter.z, dist: d, hasLOS: hasLOS(this.hunter.x, this.hunter.z, p.x, p.z, this.city.colliders) },
       npcs: this.npcs.map((n) => ({ id: n.id, name: n.name, x: n.x, z: n.z, behavior: n.behavior })),
+      spotters: this.spotters.map((s) => ({ id: s.id, x: s.x, z: s.z, yaw: s.yaw, state: s.state, active: s.active, lockProgress: s.lockProgress, cooldown: s.cooldown, lastPing: s.lastPing ? { ...s.lastPing } : null })),
       relays: this.city.relays.map((r) => ({ id: r.id, x: r.x, z: r.z, active: r.active, progress: r.progress || 0 })),
       logs: (this.city.logs || []).map((l) => ({ id: l.id, x: l.x, z: l.z, collected: l.collected })),
       flares: (this.city.flares || []).map((f) => ({ id: f.id, x: f.x, z: f.z })),

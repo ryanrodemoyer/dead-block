@@ -5,6 +5,7 @@
 // No DOM: drives js/sim/game-state.js directly.
 import { Game } from '../js/sim/game-state.js';
 import { HUNTER_SM, Hunter } from '../js/sim/hunter-ai.js';
+import { SPOTTER_SM, Spotter, SPOTTER_RADIUS, SPOTTER_COOLDOWN_TIME } from '../js/sim/spotter-ai.js';
 import { resolveCircle, hasLOS, moveCircle, clampBounds } from '../js/sim/collision.js';
 
 // 1..50 plus the original named seeds (42 deduped) => 53 unique seeds.
@@ -22,6 +23,7 @@ const PLAYER_RADIUS = 0.6;
 const HUNTER_RADIUS = 0.6;
 const CLIP_EPS = 0.05; // tolerance for bounds / penetration assertions
 const HUNTER_STATES = ['PATROL', 'INVESTIGATE', 'STALK', 'HUNT', 'SEARCH'];
+const SPOTTER_STATES = ['PATROL', 'LOCKING', 'REPORT', 'COOLDOWN', 'INVESTIGATE'];
 const GAME_STATES = ['title', 'playing', 'paused', 'captured', 'escaped'];
 const TAPE_LEN = 32; // recent actions retained for the replay tape
 
@@ -93,7 +95,14 @@ function checkFinite(seed, step, invariant, value, actions) {
       if (!HUNTER_STATES.includes(to)) throw new Error(`HUNTER_SM ${from}/${event} -> unknown ${to}`);
     }
   }
-  console.log('ok collision + HUNTER_SM smoke checks');
+  for (const [from, events] of Object.entries(SPOTTER_SM)) {
+    if (!SPOTTER_STATES.includes(from)) throw new Error(`SPOTTER_SM has unknown state ${from}`);
+    for (const [event, to] of Object.entries(events)) {
+      if (!SPOTTER_STATES.includes(to)) throw new Error(`SPOTTER_SM ${from}/${event} -> unknown ${to}`);
+    }
+  }
+  if (!(Spotter && typeof Spotter === 'function')) throw new Error('Spotter export missing');
+  console.log('ok collision + HUNTER_SM + SPOTTER_SM smoke checks');
 }
 
 function checkInvariants(game, seed, step, actions) {
@@ -128,6 +137,19 @@ function checkInvariants(game, seed, step, actions) {
     }
   }
   if (!(p.decoys >= 0)) fail(seed, step, 'player.decoys', `decoys=${p.decoys} < 0`, actions);
+  // Spotter invariants: finite, valid state, radius 0.5, never clips, bounded
+  // lockProgress/cooldown, finite lastPing. Spotters cannot capture/damage.
+  if (!Array.isArray(game.spotters) || game.spotters.length !== 2)
+    fail(seed, step, 'spotters.length', `spotters=${JSON.stringify(game.spotters?.length)} expected 2`, actions);
+  for (const [si, s] of game.spotters.entries()) {
+    for (const [name, v] of [['x', s.x], ['z', s.z], ['yaw', s.yaw], ['lockTimer', s.lockTimer], ['cooldown', s.cooldown], ['lockProgress', s.lockProgress]])
+      checkFinite(seed, step, `finite:spotters[${si}].${name}`, v, actions);
+    if (!SPOTTER_STATES.includes(s.state)) fail(seed, step, 'spotter.state', `spotters[${si}].state=${s.state}`, actions);
+    if (s.lockProgress < -EPS || s.lockProgress > 1 + EPS) fail(seed, step, 'spotter.lockProgress range', `spotters[${si}].lockProgress=${s.lockProgress}`, actions);
+    if (s.cooldown < -EPS || s.cooldown > SPOTTER_COOLDOWN_TIME + EPS) fail(seed, step, 'spotter.cooldown range', `spotters[${si}].cooldown=${s.cooldown}`, actions);
+    if (s.lastPing) { checkFinite(seed, step, `finite:spotters[${si}].lastPing.x`, s.lastPing.x, actions); checkFinite(seed, step, `finite:spotters[${si}].lastPing.z`, s.lastPing.z, actions); }
+    checkClip(seed, step, `spotters[${si}].collider-overlap`, s, SPOTTER_RADIUS, game, actions);
+  }
   // Per-step clipping & bounds invariants (radii verified above: 0.6 / 0.6).
   checkClip(seed, step, 'player.collider-overlap', p, PLAYER_RADIUS, game, actions);
   checkClip(seed, step, 'hunter.collider-overlap', hunter, HUNTER_RADIUS, game, actions);

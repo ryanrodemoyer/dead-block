@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const dirs = ['js', 'scripts', 'tests'];
-const suites = ['tests/sim.test.mjs', 'tests/sm.test.mjs', 'tests/fuzz.test.mjs'];
+const suites = ['tests/sim.test.mjs', 'tests/sm.test.mjs', 'tests/fuzz.test.mjs', 'tests/spotter.test.mjs'];
 
 function collect(dir, out = []) {
   for (const name of readdirSync(dir).sort()) {
