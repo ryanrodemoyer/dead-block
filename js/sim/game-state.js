@@ -17,7 +17,7 @@ export class Game {
     this.hunter = new Hunter(this.city, 36, 54); // ~62m from spawn, off-axis, no LOS: audible dread, no dead silence.
     this.npcs = createNpcs(this.city);
     this.city.relays.forEach((r) => { r.active = false; r.progress = 0; });
-    this.activeDialogue = null; this.activeDialogueNpc = null; this.message = ''; this.extractionUnlocked = false;
+    this.activeDialogue = null; this.activeDialogueNpc = null; this.message = ''; this.extractionUnlocked = false; this.extractionTimer = null;
     (this.city.logs || []).forEach((l) => { l.collected = false; });
     this.lastInteract = null; this.lastEvent = null;
     this.phase = 0; this.stats = freshStats();
@@ -70,7 +70,9 @@ export class Game {
     this.player.noiseSpike = 1.4; this.hunter.noiseSpike = 1.4;
     this.stats.relaysActivated++;
     this.phase = this.city.relays.filter((r) => r.active).length;
+    const wasUnlocked = this.extractionUnlocked;
     this.extractionUnlocked = this.phase >= 3;
+    if (this.extractionUnlocked && !wasUnlocked) this.extractionTimer = 60;
     this.radioTranscript = RADIO_LINES[(this.stats.relaysActivated - 1) % RADIO_LINES.length];
     this.message = this.extractionUnlocked ? 'All relays live. The north gate is open.' : `Relay active (${this.phase}/3). The city heard that.`;
     this.lastInteract = { kind: 'relay', id: relay.id };
@@ -97,7 +99,7 @@ export class Game {
       this.lastInteract = { kind: 'log', id: pr.log.id }; this.lastEvent = 'logPickup';
       return { kind: 'log', id: pr.log.id };
     }
-    if (pr.kind === 'extract' && this.extractionUnlocked) { this.state = 'escaped'; this.activeDialogue = null; this.activeDialogueNpc = null; this.lastInteract = { kind: 'extract' }; return { kind: 'extract' }; }
+    if (pr.kind === 'extract' && this.extractionUnlocked) { this.state = 'escaped'; this.activeDialogue = null; this.activeDialogueNpc = null; this.lastInteract = { kind: 'extract' }; this.lastEvent = 'extract'; return { kind: 'extract' }; }
     return null;
   }
   throwDecoy() {
@@ -143,6 +145,19 @@ export class Game {
       const l = Math.hypot(mx, mz);
       moveCircle(p, (mx / l) * speed * dt, (mz / l) * speed * dt, 0.6, this.city);
     }
+    // Finale: auto-escape on crossing the unlocked north gate (E still works).
+    if (this.extractionUnlocked && Math.hypot(this.city.extraction.x - p.x, this.city.extraction.z - p.z) < 4.5) {
+      this.state = 'escaped'; this.activeDialogue = null; this.activeDialogueNpc = null;
+      this.lastInteract = { kind: 'extract' }; this.lastEvent = 'extract'; return p;
+    }
+    // Extraction countdown: gate seals when it expires.
+    if (this.extractionUnlocked && this.extractionTimer !== null) {
+      this.extractionTimer -= dt;
+      if (this.extractionTimer <= 0) {
+        this.extractionTimer = 0; this.state = 'captured'; this.activeDialogue = null; this.activeDialogueNpc = null;
+        this.lastEvent = 'gate_sealed'; this.message = 'The north gate sealed. The Audit claimed the block.'; return p;
+      }
+    }
     p.stamina = clamp(p.stamina + (sprinting && p.moving ? -22 * dt : 13 * dt), 0, 100);
     if (sprinting && p.moving && p.stamina <= 0) p.exhausted = true;
     p.hidden = p.crouch && this.city.hidingSpots.some((h) => Math.hypot(h.x - p.x, h.z - p.z) < 2.4);
@@ -152,7 +167,7 @@ export class Game {
     updateTuning(this, dt, wantTune);
     if (p.noiseSpike > 0) { p.noise = 1; p.noiseSpike -= dt; }
     updateBottles(this, dt);
-    const d = this.hunter.update(dt, p, this.phase);
+    const d = this.hunter.update(dt, p, this.phase, this.extractionUnlocked);
     if (d < this.stats.closestCall) this.stats.closestCall = d;
     updateNpcs(this.npcs, this.hunter, dt, this.time);
     const stateWeight = { PATROL: 0, INVESTIGATE: 0.25, STALK: 0.55, HUNT: 1, SEARCH: 0.4 }[this.hunter.state] || 0;
@@ -177,7 +192,7 @@ export class Game {
       relays: this.city.relays.map((r) => ({ id: r.id, x: r.x, z: r.z, active: r.active, progress: r.progress || 0 })),
       logs: (this.city.logs || []).map((l) => ({ id: l.id, x: l.x, z: l.z, collected: l.collected })),
       flares: (this.city.flares || []).map((f) => ({ id: f.id, x: f.x, z: f.z })),
-      extractionUnlocked: this.extractionUnlocked, activeDialogue: this.activeDialogue, message: this.message,
+      extractionUnlocked: this.extractionUnlocked, extractionTimer: this.extractionTimer === null ? null : Math.max(0, Math.ceil(this.extractionTimer)), activeDialogue: this.activeDialogue, message: this.message,
       lastEvent: this.lastEvent ?? null,
     };
   }

@@ -100,6 +100,29 @@ t('extraction unlock + escape', () => {
   g.setPlayerPose(g.city.extraction.x, g.city.extraction.z, 0);
   assert.equal(g.interact().kind, 'extract'); assert.equal(g.state, 'escaped');
 });
+t('finale: extractionTimer starts at 60, counts down, gate_sealed captures', () => {
+  const g = mkGame();
+  for (const r of g.city.relays) tuneRelay(g, r);
+  assert.equal(g.extractionUnlocked, true);
+  // tuneRelay keeps stepping past completion, so the timer may have ticked.
+  assert.ok(g.extractionTimer <= 60 && g.extractionTimer > 54, `timer=${g.extractionTimer}`);
+  assert.equal(g.snapshot().extractionTimer, Math.ceil(g.extractionTimer));
+  g.extractionTimer = 60;
+  // Keep Hunter far away so only the timer can end the run.
+  g.setHunterState('PATROL', 0, 100);
+  g.setPlayerPose(0, 50, 0);
+  g.step(0.1, {}); assert.ok(g.extractionTimer < 60 && g.extractionTimer > 59);
+  g.extractionTimer = 0.15; g.step(0.1, {}); g.step(0.1, {});
+  assert.equal(g.state, 'captured'); assert.equal(g.lastEvent, 'gate_sealed');
+  assert.match(g.message, /north gate sealed/);
+});
+t('finale: auto-escape within 4.5m of unlocked gate (no E)', () => {
+  const g = mkGame();
+  for (const r of g.city.relays) tuneRelay(g, r);
+  g.setHunterState('PATROL', 0, 100);
+  g.setPlayerPose(g.city.extraction.x + 4, g.city.extraction.z, 0);
+  g.step(0.1, {}); assert.equal(g.state, 'escaped');
+});
 t('capture when Hunter close in HUNT', () => {
   const g = mkGame(); g.setPlayerPose(0, 50, 0); g.setHunterState('HUNT', 0, 50.8);
   g.step(0.1, {}); assert.equal(g.state, 'captured');

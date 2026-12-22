@@ -73,17 +73,17 @@ export class Hunter {
       if (next === s && this.transition(event, target)) return;
     }
   }
-  detectionRange(player, phase = 0) {
-    let r = 14 * (1 + phase * 0.06);
+  detectionRange(player, phase = 0, finale = false) {
+    let r = 14 * (1 + phase * 0.06) * (finale ? 1.12 : 1);
     if (player.flashlight) r *= 1.6;
     if (player.crouch) r *= 0.6;
     if (player.hidden) r *= 0.25;
     if (player.holdingBreath) r *= (player.crouch || player.hidden) ? 0.45 : 0.65;
     return r;
   }
-  spotCheck(player, phase = 0) {
+  spotCheck(player, phase = 0, finale = false) {
     const d = dist(this.x, this.z, player.x, player.z);
-    return d < this.detectionRange(player, phase) && hasLOS(this.x, this.z, player.x, player.z, this.city.colliders);
+    return d < this.detectionRange(player, phase, finale) && hasLOS(this.x, this.z, player.x, player.z, this.city.colliders);
   }
   investigateAt(x, z) {
     this.transition('INVESTIGATE', { x, z });
@@ -102,11 +102,12 @@ export class Hunter {
     moveCircle(this, (dx / d) * speed * dt, (dz / d) * speed * dt, 0.6, this.city);
     return false;
   }
-  update(dt, player, phase = 0) {
+  update(dt, player, phase = 0, finale = false) {
     if (this.noiseSpike > 0) this.noiseSpike -= dt;
     const d = dist(this.x, this.z, player.x, player.z);
-    const sees = this.spotCheck(player, phase);
-    const speedMul = 1 + phase * 0.08;
+    const sees = this.spotCheck(player, phase, finale);
+    // Finale urgency (extraction unlocked): modest, fair boost on top of phase scaling.
+    const speedMul = (1 + phase * 0.08) * (finale ? 1.12 : 1);
     if (sees) this.lastKnown = { x: player.x, z: player.z };
     switch (this.state) {
       case 'PATROL': {
@@ -133,7 +134,7 @@ export class Hunter {
       }
       case 'HUNT': {
         if (!sees) { this.transition('LOST', { x: this.lastKnown.x, z: this.lastKnown.z }); break; }
-        this.walkToward(player.x, player.z, 4.6, dt);
+        this.walkToward(player.x, player.z, 4.6 * (finale ? 1.12 : 1), dt);
         break;
       }
       case 'SEARCH': {

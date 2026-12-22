@@ -6,7 +6,7 @@ export class AudioEngine {
   constructor() {
     this.ctx = null; this.muted = false; this.lastBeat = 0; this.stepAcc = 0;
     this.prevExhausted = false; this.prevPhase = 0; this.prevShatter = null;
-    this.lastHiss = 0; this.lastBoot = 0; this.lastPing = 0; this.lastFoghorn = 0;
+    this.lastHiss = 0; this.lastBoot = 0; this.lastPing = 0; this.lastFoghorn = 0; this.lastChaseSnap = 0;
     this.prevHunterDist = Infinity; this.prevHunterState = ''; this.prevLogsFound = 0;
     this.humGain = null; this.humPan = null; this.staticGain = null; this.droneGains = [];
   }
@@ -17,7 +17,7 @@ export class AudioEngine {
     this.prevExhausted = false; this.prevPhase = 0; this.prevShatter = null;
     this.prevHunterDist = Infinity; this.prevHunterState = ''; this.prevLogsFound = 0;
     this.lastBeat = 0; this.stepAcc = 0; this.lastHiss = 0;
-    this.lastBoot = 0; this.lastPing = 0; this.lastFoghorn = 0;
+    this.lastBoot = 0; this.lastPing = 0; this.lastFoghorn = 0; this.lastChaseSnap = 0;
     for (const g of [this.humGain, this.staticGain, this.windGain, ...this.droneGains]) {
       if (!g?.gain) continue;
       g.gain.value = 0;
@@ -94,7 +94,7 @@ export class AudioEngine {
     }
     this.humGain.connect(this.humPan); this.humPan.connect(this.worldFilter);
     const src = this.ctx.createBufferSource(); src.buffer = this._noiseBuffer(2); src.loop = true;
-    const f = this.ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 3200; f.Q.value = 0.6;
+    const f = this.ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1900; f.Q.value = 0.6;
     this.staticGain = this.ctx.createGain(); this.staticGain.gain.value = 0;
     src.connect(f); f.connect(this.staticGain); this.staticGain.connect(this.humPan); src.start();
   }
@@ -149,6 +149,17 @@ export class AudioEngine {
     this.noiseBurst(0.22, gain * 0.7, { freq: 130, dest: this.worldFilter, pan });
     this._thump(55, gain);
   }
+  _chaseSnap(pan) {
+    // Punchy low sub-bass snap on entering STALK/HUNT — distinct from the foghorn.
+    if (!this.ctx) return;
+    const t0 = this.ctx.currentTime;
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain(), p = this.ctx.createStereoPanner();
+    o.type = 'sine'; o.frequency.setValueAtTime(48, t0); o.frequency.exponentialRampToValueAtTime(32, t0 + 0.22);
+    g.gain.setValueAtTime(0.55, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.26);
+    p.pan.value = pan;
+    o.connect(g); g.connect(p); p.connect(this.worldFilter); o.start(t0); o.stop(t0 + 0.28);
+    this.noiseBurst(0.12, 0.18, { type: 'lowpass', freq: 140, dest: this.worldFilter, pan });
+  }
   _foghorn(pan) {
     if (!this.ctx) return;
     const t0 = this.ctx.currentTime;
@@ -190,12 +201,14 @@ export class AudioEngine {
     if (game.stats.logsFound > this.prevLogsFound) this.pickup();
     this.prevLogsFound = game.stats.logsFound;
     if (game.tuning?.active && time - this.lastHiss > 0.25) { this.lastHiss = time; this.tuningHiss(game.tuneLevel || game.tuning.progress || 0); }
-    // Heartbeat: punchy two-thump lub-dub, audible on laptop/phone speakers.
+    // Heartbeat: warm sub-bass lub-dub only (no high-pass noise click — it
+    // wore on the ears at resting BPM). Gain scales with dread/BPM: quiet
+    // when calm, thumping when tense.
     const interval = 60 / p.bpm;
     if (time - this.lastBeat > interval) {
       this.lastBeat = time;
-      const strength = 0.35 + p.dread * 0.45;
-      this._thump(68, strength); this.noiseBurst(0.03, strength * 0.35, { type: 'highpass', freq: 900 });
+      const strength = clamp(0.12 + p.dread * 0.5, 0.12, 0.62);
+      this._thump(68, strength);
       this._thump(76, strength * 0.65, 0.16); // second beat: +160ms, quieter, slightly higher
     }
     if (p.moving) {
@@ -208,11 +221,13 @@ export class AudioEngine {
     if (this.humPan) this.humPan.pan.setTargetAtTime(pan, t, 0.1);
     const humLevel = d < 42 ? clamp((42 - d) / 42, 0, 1) : 0;
     if (this.humGain) this.humGain.gain.setTargetAtTime(humLevel * 0.14, t, 0.15);
-    if (this.staticGain) this.staticGain.gain.setTargetAtTime(humLevel * humLevel * 0.1, t, 0.15);
+    if (this.staticGain) this.staticGain.gain.setTargetAtTime(humLevel * humLevel * 0.045, t, 0.15);
     if (d < 55 && time - this.lastBoot > clamp(1.2 + (d / 55) * 2.6, 1.2, 3.8)) { this.lastBoot = time; this._bootThud(pan, d); }
     const enteredClosing = this.prevHunterDist > 40 && d < 38;
     const enteredStalk = (game.hunter.state === 'INVESTIGATE' || game.hunter.state === 'STALK') && this.prevHunterState !== game.hunter.state;
     if ((enteredClosing || enteredStalk) && time - this.lastFoghorn > 8) { this.lastFoghorn = time; this._foghorn(pan); }
+    const enteredChase = (game.hunter.state === 'STALK' || game.hunter.state === 'HUNT') && this.prevHunterState !== game.hunter.state;
+    if (enteredChase && time - this.lastChaseSnap > 2) { this.lastChaseSnap = time; this._chaseSnap(pan); }
     this.prevHunterDist = d; this.prevHunterState = game.hunter.state;
     // Relay beacon ping: nearest unactivated relay within 28m.
     if (time - this.lastPing > 3.5) {

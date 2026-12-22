@@ -24,7 +24,7 @@ export class UI {
     $('resumeBtn')?.addEventListener('click', () => hooks.resume());
     this.els = { hud: $('hud'), bpm: $('bpm'), stamina: $('staminaFill'), noise: $('noiseTag'), objective: $('objective'), bottles: $('bottles'),
       prompt: $('prompt'), dialogue: $('dialogue'), speaker: $('speaker'), line: $('line'), message: $('message'),
-      compass: $('compass'), compassLabel: $('compassLabel'), pips: $('compassPips'), vignette: $('vignette'), title: $('title'),
+      compass: $('compass'), compassLabel: $('compassLabel'), pips: $('compassPips'), gateCountdown: $('gateCountdown'), vignette: $('vignette'), title: $('title'),
       end: $('end'), endTitle: $('endTitle'), endText: $('endText'), pause: $('pause'), tuning: $('tuning'),
       tuningFill: $('tuningFill'), tuningPct: $('tuningPct'), breathBar: $('breathBar'), breathFill: $('breathFill'),
       breathLabel: $('breathLabel'), radio: $('radioBanner'), audit: $('audit') };
@@ -72,8 +72,15 @@ export class UI {
     const c = compassData(game);
     const nearest = c.relays.filter((r) => !r.active).sort((a, b) => a.dist - b.dist)[0];
     const target = nearest ? `RELAY ${Math.round(nearest.dist)}m` : c.extraction.unlocked ? `GATE ${Math.round(c.extraction.dist)}m` : 'ALL RELAYS LIVE';
-    e.compassLabel.textContent = `${['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(deg / 45) % 8]} · ${deg}° · ${target}`;
+    e.compassLabel.textContent = `${['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(deg / 45) % 8]} · ${deg}° · ${target}${c.hunterNear ? ' · AUDITOR NEAR' : ''}`;
     e.compass.classList.toggle('danger', !!c.hunterNear);
+    // Finale extraction countdown banner under the compass.
+    const gateSecs = game.extractionTimer;
+    if (playing && game.extractionUnlocked && gateSecs !== null && gateSecs !== undefined) {
+      e.gateCountdown.textContent = `GATE CLOSING · ${fmt(Math.max(0, Math.ceil(gateSecs)))}`;
+      e.gateCountdown.style.display = 'block';
+      e.gateCountdown.classList.toggle('urgent', gateSecs <= 15);
+    } else e.gateCountdown.style.display = 'none';
     // Diegetic dread glow: pulse the viewport edge on the Auditor's side (< 40m).
     const hd = Math.hypot(game.hunter.x - p.x, game.hunter.z - p.z);
     const edgeEl = { L: $('edgeL'), R: $('edgeR') };
@@ -109,7 +116,7 @@ export class UI {
     e.end.style.display = ended ? 'flex' : 'none';
     if (ended) { this._lastGame = game;
       e.endTitle.textContent = game.state === 'captured' ? 'CAUGHT' : 'ESCAPED';
-      e.endText.textContent = game.state === 'captured' ? 'The Auditor writes your name in the ledger. The fog keeps the rest.' : 'The north gate sighs open. Behind you, the lamps go quiet — one by one.';
+      e.endText.textContent = game.lastEvent === 'gate_sealed' ? 'The north gate sealed. The Audit claimed the block.' : game.state === 'captured' ? 'The Auditor writes your name in the ledger. The fog keeps the rest.' : 'The north gate sighs open. Behind you, the lamps go quiet — one by one.';
       e.audit.textContent = this.audit(game);
     }
     e.pause.style.display = game.state === 'paused' ? 'flex' : 'none';
