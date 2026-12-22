@@ -71,7 +71,7 @@ try {
   game = new Game(SEED);
   renderer = new Renderer(canvas); renderer.build(game.city);
   audio = new AudioEngine();
-  ui = new UI({ start: () => { audio.unlock(); game.start(); }, restart: () => game.restart(), resume: () => { if (game.state === 'paused') game.state = 'playing'; }, toggleMute: () => { audio.unlock(); return audio.toggleMute(); } });
+  ui = new UI({ start: () => { audio.unlock(); audio?.reset?.(); game.start(); }, restart: () => { audio?.reset?.(); game.restart(); }, resume: () => { if (game.state === 'paused') game.state = 'playing'; }, toggleMute: () => { audio.unlock(); return audio.toggleMute(); } });
 } catch (e) { errorCount++; console.error(e); }
 function input() {
   return { forward: keys.has('KeyW') || keys.has('ArrowUp') || touch.fwd, back: keys.has('KeyS') || keys.has('ArrowDown') || touch.back,
@@ -81,12 +81,12 @@ function input() {
 addEventListener('keydown', (e) => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
   if (e.repeat) return; if (!game) return; keys.add(e.code);
-  if (e.code === 'Escape') { if (game.state === 'playing') game.state = 'paused'; else if (game.state === 'paused') game.state = 'playing'; document.exitPointerLock?.(); }
-  if (e.code === 'KeyC') game.setCrouch(!game.player.crouch);
-  if (e.code === 'KeyF') game.setFlashlight(!game.player.flashlight);
+  if (e.code === 'Escape') { if (game.state === 'playing') { game.state = 'paused'; releaseAllInputs(); } else if (game.state === 'paused') game.state = 'playing'; document.exitPointerLock?.(); }
+  if (e.code === 'KeyC' && game?.state === 'playing') game.setCrouch(!game.player.crouch);
+  if (e.code === 'KeyF' && game?.state === 'playing') game.setFlashlight(!game.player.flashlight);
   if (e.code === 'KeyE' && game.state === 'playing') { audio.unlock(); const r = game.interact(); if (r?.kind === 'relay') audio.relay(); }
   if (e.code === 'KeyG' && game.state === 'playing') { audio.unlock(); game.throwDecoy(); }
-  if (e.code === 'KeyR' && (game.state === 'captured' || game.state === 'escaped')) game.restart();
+  if (e.code === 'KeyR' && (game.state === 'captured' || game.state === 'escaped')) { audio?.reset?.(); game.restart(); }
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
@@ -123,6 +123,17 @@ let last = performance.now(); let prevState = 'title';
 function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min(0.05, (now - last) / 1000); last = now; record(dt * 1000);
+  // Exhaustion disengages a latched mobile RUN toggle: otherwise the player
+  // bounces 0 -> 25 -> 0 forever (exhausted clears at 25 stamina, sprint
+  // drains it straight back to 0, re-exhausts, ...). Clear both the latched
+  // flag and touch.sprint, and refresh the button's visual state.
+  if (game.state === 'playing' && game.player.exhausted && touch.sprint) {
+    sprintLatched = false;
+    touch.sprint = false;
+    const sprintBtn = document.querySelector('#touch button[data-t="sprint"]');
+    if (sprintBtn) { sprintBtn.setAttribute('aria-pressed', 'false'); sprintBtn.classList.remove('active'); }
+    syncTouchFromPointers();
+  }
   if (game.state === 'playing') { const before = game.hunter.state; game.step(dt, input()); if (game.hunter.state === 'HUNT' && before !== 'HUNT') audio.sting(); }
   if (game.state === 'captured' && prevState !== 'captured') { audio.sting(); const f = document.getElementById('flash'); if (f) { f.style.opacity = '0.85'; setTimeout(() => { f.style.opacity = '0'; }, 120); } }
   prevState = game.state;
@@ -144,7 +155,7 @@ window.__DEAD_BLOCK__ = {
     return { seed: game.city.seed, fps: frames.length ? Math.round(1000 / (percentile(0.5) || 16.7)) : 0, medianFrameMs: +percentile(0.5).toFixed(2), p95FrameMs: +percentile(0.95).toFixed(2), stepMs: 0, gameState: game.state, errorCount, logs: { found: game.stats.logsFound || 0, total: (game.city.logs || []).length }, player: { x: p.x, z: p.z, yaw: p.yaw, pitch: p.pitch, stamina: p.stamina, crouch: p.crouch, flashlight: p.flashlight, hidden: p.hidden, noise: p.noise, dread: p.dread, bpm: p.bpm, breath: p.breath, holdingBreath: p.holdingBreath, breathExhausted: p.breathExhausted, decoys: p.decoys }, tuning: s.tuning, phase: s.phase, stats: s.stats, radioTranscript: s.radioTranscript, compass: s.compass, hunter: s.hunter, npcs: { total: game.npcs.length, nearestDist: Math.min(...game.npcs.map((n) => Math.hypot(n.x - p.x, n.z - p.z))) }, relays: { active: game.city.relays.filter((r) => r.active).length, total: 3 }, extractionUnlocked: game.extractionUnlocked };
   },
   getSnapshot() { return game.snapshot(); },
-  startGame() { audio?.unlock(); game.start(); },
+  startGame() { audio?.unlock(); audio?.reset?.(); game.start(); },
   setPlayerPose(x, z, yaw = 0, pitch = 0) { game.setPlayerPose(x, z, yaw, pitch); },
   setHunterState(state, x, z) { game.setHunterState(state, x, z); },
   setCrouch(v) { game.setCrouch(v); },
@@ -155,7 +166,7 @@ window.__DEAD_BLOCK__ = {
   setTuning(v) { game.setTuning(v); },
   touchState() { return { ...touch, sprintLatched, activePointers: [...touchPointers.entries()], lookActive: lookPointerId !== null }; },
   stepSim(dt, count = 1, inp = {}) { for (let i = 0; i < count; i++) game.step(dt, inp); return game.snapshot(); },
-  restart() { game.restart(); },
+  restart() { audio?.reset?.(); game.restart(); },
   getCityBounds() { return game.city.bounds; },
   getLandmarks() { return { npcs: game.npcs.map((n) => ({ id: n.id, name: n.name, x: n.x, z: n.z })), relays: game.city.relays.map((r) => ({ id: r.id, x: r.x, z: r.z })), logs: (game.city.logs || []).map((l) => ({ id: l.id, x: l.x, z: l.z, collected: l.collected })), flares: game.city.flares || [], extraction: game.city.extraction, hidingSpots: game.city.hidingSpots }; },
 };
