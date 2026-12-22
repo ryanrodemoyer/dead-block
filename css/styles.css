@@ -20,17 +20,18 @@ html,body,#hud,#touch,#touch button,button{user-select:none;-webkit-user-select:
 #radarRange.danger{color:#ff6a4d;border-color:rgba(255,74,58,.7)}
 #radarTarget{position:absolute;top:154px;left:14px;font-family:ui-monospace,Consolas,monospace;font-size:10px;letter-spacing:1px;padding:2px 6px;border-radius:3px;background:rgba(12,10,8,.75);color:#ffb85c;border:1px solid rgba(255,184,92,.45);display:none}
 #radarTarget.gate{color:#c8f0c8;border-color:rgba(200,240,200,.45)}
-#stats{position:absolute;left:14px;bottom:14px;background:rgba(20,16,12,.65);border:1px solid #8a6a3a;padding:10px 12px;border-radius:4px;min-width:150px}
+#stats{position:absolute;left:14px;bottom:14px;background:rgba(20,16,12,.65);border:1px solid #8a6a3a;padding:7px 11px;border-radius:8px;min-width:118px;width:fit-content;display:flex;flex-direction:column;gap:6px}
+#statsTop{display:flex;flex-direction:row;justify-content:space-between;align-items:center;gap:14px}
 #bpm{--pulse-dur:.968s;display:flex;align-items:center;gap:6px;font-size:22px;color:#ffb85c;line-height:1}
 #bpm .heart-icon{display:block;animation:heartBeat var(--pulse-dur) ease-in-out infinite;transform-origin:center}
 @keyframes heartBeat{0%,100%{transform:scale(1)}12%{transform:scale(1.22)}24%{transform:scale(1)}36%{transform:scale(1.12)}48%{transform:scale(1)}}
 #bpmValue{font-variant-numeric:tabular-nums}
-#staminaBar{height:8px;background:#33291d;margin:6px 0;border:1px solid #8a6a3a}
-#staminaFill{height:100%;width:100%;background:#d99a3d}
-#noiseTag{display:flex;align-items:center;color:#ffb85c;min-height:20px}
+#staminaBar{width:100%;height:5px;background:#33291d;margin:0;border:1px solid #8a6a3a;border-radius:3px;overflow:hidden}
+#staminaFill{height:100%;width:100%;background:#d99a3d;border-radius:3px}
+#noiseTag{display:flex;align-items:center;color:#ffb85c;flex:0 0 auto}
 #noiseTag .noise-icon{display:block}
 #noiseTag.loud{color:#ff6a4d;text-shadow:0 0 10px rgba(255,74,58,.8)}#noiseTag.loud .noise-icon{filter:drop-shadow(0 0 5px rgba(255,74,58,.9))}
-#objective{position:absolute;right:14px;bottom:60px;background:rgba(20,16,12,.65);border:1px solid #8a6a3a;padding:8px 12px;border-radius:4px;display:flex;align-items:center;gap:6px;line-height:0}
+#objective{position:absolute;right:14px;bottom:62px;background:rgba(20,16,12,.65);border:1px solid #8a6a3a;padding:8px 12px;border-radius:4px;display:flex;align-items:center;gap:6px;line-height:0}
 .relay-icon,.gate-icon{display:block;flex:0 0 auto}
 .relay-icon.on{filter:drop-shadow(0 0 5px rgba(255,184,92,.9))}
 .gate-icon{filter:drop-shadow(0 0 5px rgba(200,240,200,.7))}
@@ -47,7 +48,7 @@ html,body,#hud,#touch,#touch button,button{user-select:none;-webkit-user-select:
 .overlay p{font-size:clamp(15px,2.5vw,20px);line-height:1.6;max-width:560px}
 button{pointer-events:auto;background:#3a2a14;color:#ffcf8a;border:1px solid #ffb85c;padding:14px 34px;font-size:18px;letter-spacing:3px;cursor:pointer;font-family:inherit}
 button:hover{background:#5a421f}
-@media(max-width:600px){#radarWrap{width:96px;height:96px}#hint{display:none}#dialogue{bottom:214px;width:92vw;max-width:92vw}#objective{bottom:198px;right:10px;font-size:13px}#bottles{bottom:198px;right:134px;font-size:12px;padding:7px 9px}#stats{bottom:206px;left:10px;padding:7px 9px;min-width:110px}#bpm{font-size:18px}#prompt{bottom:322px;font-size:13px;max-width:92vw;white-space:normal;text-align:center}#radarTarget{top:114px;left:10px}
+@media(max-width:600px){#radarWrap{width:96px;height:96px}#hint{display:none}#dialogue{bottom:214px;width:92vw;max-width:92vw}#objective{bottom:198px;right:10px;font-size:13px}#bottles{bottom:244px;right:10px;font-size:12px;padding:7px 9px}#stats{bottom:206px;left:10px;padding:7px 11px;border-radius:8px;min-width:118px;width:fit-content}#bpm{font-size:18px}#prompt{bottom:322px;font-size:13px;max-width:92vw;white-space:normal;text-align:center}#radarTarget{top:114px;left:10px}
 #touch{display:flex;position:absolute;left:0;right:0;bottom:calc(10px + env(safe-area-inset-bottom,0px));justify-content:space-between;align-items:flex-end;pointer-events:none;z-index:4;padding:0 max(12px,env(safe-area-inset-left,0px)) 0 max(12px,env(safe-area-inset-right,0px));box-sizing:border-box;touch-action:none}
 #touch button{pointer-events:auto;padding:0;border-radius:50%;font-size:22px;letter-spacing:0;display:flex;align-items:center;justify-content:center;touch-action:none;background:rgba(58,42,20,.72);box-shadow:0 2px 10px rgba(0,0,0,.55),inset 0 0 0 1px rgba(255,207,138,.25);opacity:.94}
 #touch button:active,#touch button.active{background:#ffb85c;color:#231a08;box-shadow:0 0 16px rgba(255,184,92,.8),inset 0 0 0 2px #ffe6b8}
@@ -90,15 +91,15 @@ body.is-touch #touch{display:flex}
 #gateCountdown.urgent{border-color:#ff4a3a;color:#ff6a4d;animation:gateUrgent .5s ease-in-out infinite}
 @keyframes gateUrgent{50%{box-shadow:0 0 14px rgba(255,60,40,.85)}}
 #radioBanner{display:none;background:rgba(12,10,8,.88);border:1px solid #8a6a3a;padding:7px 14px;border-radius:4px;font-size:13px;font-style:italic;line-height:1.4;color:#ffd28a;max-width:100%;text-align:center}
-#breathBar{display:flex;align-items:center;gap:7px;margin-top:7px;color:#ffb85c}
+#breathBar{display:flex;align-items:center;gap:7px;margin-top:0;width:100%;color:#ffb85c}
 #breathBar .breath-icon{display:block;flex:0 0 auto}
-#breathTrack{flex:1;height:7px;background:#2a2620;border:1px solid #8a6a3a}
-#breathFill{height:100%;width:100%;background:#d99a3d}
+#breathTrack{flex:1;height:7px;background:#2a2620;border:1px solid #8a6a3a;border-radius:3px;overflow:hidden}
+#breathFill{height:100%;width:100%;background:#d99a3d;border-radius:3px}
 #breathBar.holding{color:#dfeef2}#breathBar.holding #breathFill{background:#dfeef2}
 #breathBar.exhausted{animation:gaspFlash .5s steps(2) infinite;color:#ff8a70}#breathBar.exhausted #breathFill{background:#c05a4a}#breathBar.exhausted .breath-icon{animation:breathGasp .5s ease-in-out infinite}
 @keyframes breathGasp{50%{opacity:.45;transform:scale(.92)}}
 @keyframes gaspFlash{50%{opacity:.55}}
-#bottles{position:absolute;right:14px;bottom:104px;background:rgba(20,16,12,.65);border:1px solid #8a6a3a;padding:6px 12px;border-radius:4px;font-size:13px;display:flex;align-items:center;gap:4px;line-height:0}
+#bottles{position:absolute;right:14px;bottom:108px;background:rgba(20,16,12,.65);border:1px solid #8a6a3a;padding:6px 12px;border-radius:4px;font-size:13px;display:flex;align-items:center;gap:4px;line-height:0}
 .bottle-icon{display:block;flex:0 0 auto}
 .bottle-icon.lit{filter:drop-shadow(0 0 4px rgba(255,184,92,.85))}
 #tuning{position:absolute;left:50%;top:38%;transform:translateX(-50%);background:rgba(12,10,8,.88);border:1px solid #ffb85c;padding:10px 18px;border-radius:4px;text-align:center;letter-spacing:2px}
@@ -112,9 +113,11 @@ body.is-touch #touch{display:flex}
   #radioBanner{font-size:12px;padding:6px 10px}
   #message{font-size:13px;padding:5px 10px}
   /* Counters sit 16px above the 172px+10px right cluster (top edge at
-     182px from bottom) — never on top of LIGHT/CROUCH. */
+     182px from bottom) — never on top of LIGHT/CROUCH. Stacked vertically
+     on the same right edge with a >=8px gap (bottles bottom 244 = objective
+     top ~234 + 8 + margin) so they never overlap horizontally. */
   #objective{bottom:198px;right:10px}
-  #bottles{bottom:198px;right:134px;font-size:12px;padding:7px 9px}
+  #bottles{bottom:244px;right:10px;font-size:12px;padding:7px 9px}
   #muteBtn{top:46px;right:10px;width:34px;height:34px;min-width:34px;min-height:34px}
   #tuning{top:32%;font-size:13px;max-width:92vw}
 }
@@ -128,8 +131,8 @@ body.is-touch #touch{display:flex}
   #touch .tact{grid-template-columns:repeat(2,66px);grid-template-rows:46px 46px 52px;gap:8px}
   #touch .tact button{font-size:11px;border-radius:23px}
   #touch .tact [data-t="interact"]{font-size:13px}
-  #objective{bottom:198px}
-  #bottles{bottom:198px;right:126px}
+  #objective{bottom:198px;right:10px}
+  #bottles{bottom:244px;right:10px}
 }
 /* Mobile landscape (short viewport + touch): keep controls, radar, stats &
    counters completely separated so nothing overlaps the thumb clusters. */
@@ -141,11 +144,12 @@ body.is-touch #touch{display:flex}
   #radarTarget{top:112px;left:10px}
   #topAlerts{top:10px}
   #muteBtn{top:10px;right:12px;width:34px;height:34px;min-width:34px;min-height:34px}
-  #objective{top:44px;right:12px;bottom:auto;padding:5px 10px;font-size:12px}
-  #bottles{top:76px;right:12px;bottom:auto;padding:5px 10px;font-size:12px}
-  #stats{left:50%;right:auto;bottom:10px;transform:translateX(-50%);padding:6px 12px;min-width:140px;text-align:center}
+  #objective{top:52px;right:12px;bottom:auto;padding:5px 8px;font-size:12px}
+  #bottles{top:90px;right:12px;bottom:auto;padding:5px 8px;font-size:12px}
+  #stats{left:50%;right:auto;bottom:10px;transform:translateX(-50%);padding:6px 11px;border-radius:8px;min-width:120px;width:fit-content}
   #bpm{font-size:16px}
-  #staminaBar{height:6px;margin:4px 0}
+  #staminaBar{width:100%;height:5px;margin:0}
+  #breathBar{margin-top:0}
   #noiseTag{font-size:10px}
   #prompt{bottom:86px;font-size:13px;padding:6px 12px}
   #dialogue{bottom:84px;width:min(420px,52vw);padding:8px 12px;font-size:13px}
