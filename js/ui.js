@@ -1,10 +1,11 @@
 // HUD / overlays binding. Pure DOM, no game logic.
 import { compassData, bearingTo } from './sim/thriller.js';
+import { Radar } from './radar.js';
 const $ = (id) => document.getElementById(id);
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 export class UI {
   constructor(hooks) {
-    this.hooks = hooks; this._radioKey = null; this._radioAt = 0; this._msgKey = null; this._msgAt = 0; this._endKey = null; this._auditHtml = '';
+    this.hooks = hooks; this.radar = document.getElementById('radar') ? new Radar(document.getElementById('radar')) : null; this._radioKey = null; this._radioAt = 0; this._msgKey = null; this._msgAt = 0; this._endKey = null; this._auditHtml = '';
     $('startBtn').addEventListener('click', () => hooks.start());
     $('againBtn').addEventListener('click', () => hooks.restart());
     $('copyBtn')?.addEventListener('click', async () => {
@@ -120,5 +121,6 @@ export class UI {
       e.audit.textContent = this.audit(game);
     }
     e.pause.style.display = game.state === 'paused' ? 'flex' : 'none';
+    if (this.radar && (playing || game.state === 'paused')) this.radar.draw(game);
   }
 }

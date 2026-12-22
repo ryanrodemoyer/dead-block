@@ -1,0 +1,130 @@
+// Condensed fuzzy radar (gen-17): heading-up, 75 m, MW2-style Auditor cloud.
+// Pure canvas rendering driven from UI.update(game); zero dependencies.
+const RANGE = 75;
+const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const TAU = Math.PI * 2;
+const norm = (a) => ((a % TAU) + TAU) % TAU;
+const crossed = (prev, cur, target) => {
+  const d = norm(cur - prev), off = norm(target - prev);
+  return d === 0 ? false : off <= d;
+};
+
+export class Radar {
+  constructor(canvas) {
+    this.cv = canvas; this.ctx = canvas.getContext('2d');
+    this.wrap = canvas.parentElement;
+    this.timerEl = document.getElementById('radarTimer');
+    this.rangeEl = document.getElementById('radarRange');
+    this._last = null; this._lastRefresh = -9; this._prevSweep = null;
+    this._rangeText = ''; this._timerText = '';
+  }
+  // Project a world offset into heading-up screen coords (CSS px, origin = centre).
+  _proj(dx, dz, yaw, R) {
+    const fx = Math.sin(yaw), fz = -Math.cos(yaw); // forward
+    const rx = Math.cos(yaw), rz = Math.sin(yaw); // right
+    const fwd = dx * fx + dz * fz, right = dx * rx + dz * rz;
+    const scale = R / RANGE, d = Math.hypot(right, fwd);
+    const k = d > RANGE ? RANGE / d : 1; // clamp to rim
+    return { x: right * scale * k, y: -fwd * scale * k, dist: d, theta: Math.atan2(right, fwd) };
+  }
+  _resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = this.cv.clientWidth || 136, h = this.cv.clientHeight || 136;
+    if (this.cv.width !== Math.round(w * dpr) || this.cv.height !== Math.round(h * dpr)) {
+      this.cv.width = Math.round(w * dpr); this.cv.height = Math.round(h * dpr);
+    }
+    return { w, h, dpr };
+  }
+  draw(game) {
+    const p = game.player, h = game.hunter;
+    if (!p || !h) return;
+    const { w, h: hh, dpr } = this._resize();
+    const ctx = this.ctx; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, hh);
+    const cx = w / 2, cy = hh / 2, R = Math.min(w, hh) / 2 - 3;
+    const t = (typeof performance !== 'undefined' ? performance.now() / 1000 : game.time || 0);
+    const dist = Math.hypot(h.x - p.x, h.z - p.z);
+    const danger = dist < 45 || game.extractionUnlocked === true;
+    this.wrap?.classList.toggle('danger', danger);
+    const period = danger ? 1.9 : 4.2;
+    const sweep = norm((t / period) * TAU);
+    // --- Auditor latch: refresh on sweep crossing its bearing, else ~1.5 s ---
+    const tp = this._proj(h.x - p.x, h.z - p.z, p.yaw, R);
+    if ((this._prevSweep !== null && crossed(this._prevSweep, sweep, tp.theta)) || t - this._lastRefresh > 1.5) {
+      const amp = dist > 45 ? 2.2 : 0.8; // slow deterministic jitter when far/hidden
+      this._last = { x: h.x + Math.sin(t * 0.9) * amp, z: h.z + Math.cos(t * 0.73) * amp };
+      this._lastRefresh = t;
+    }
+    this._prevSweep = sweep;
+    ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.clip();
+    // --- Street blocks ---
+    ctx.fillStyle = 'rgba(255, 207, 138, 0.11)'; ctx.strokeStyle = 'rgba(255, 207, 138, 0.18)'; ctx.lineWidth = 0.75;
+    for (const b of game.city?.buildings || []) {
+      const corners = [[b.x - b.w / 2, b.z - b.d / 2], [b.x + b.w / 2, b.z - b.d / 2], [b.x + b.w / 2, b.z + b.d / 2], [b.x - b.w / 2, b.z + b.d / 2]];
+      const pts = corners.map(([x, z]) => this._proj(x - p.x, z - p.z, p.yaw, R));
+      if (Math.hypot(b.x - p.x, b.z - p.z) > RANGE + 14) continue;
+      ctx.beginPath(); pts.forEach((q, i) => i ? ctx.lineTo(cx + q.x, cy + q.y) : ctx.moveTo(cx + q.x, cy + q.y)); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    }
+    // --- Range rings ---
+    ctx.setLineDash([4, 5]); ctx.strokeStyle = 'rgba(255, 207, 138, 0.22)'; ctx.lineWidth = 1;
+    for (const f of [1 / 3, 2 / 3, 1]) { ctx.beginPath(); ctx.arc(cx, cy, R * f, 0, TAU); ctx.stroke(); }
+    ctx.setLineDash([]);
+    // --- Sweep wedge ---
+    const scol = danger ? '255,74,58' : '255,184,92';
+    for (let i = 0; i < 18; i++) {
+      const a = sweep - i * 0.045, a2 = a - 0.045;
+      ctx.fillStyle = `rgba(${scol},${(0.13 * (1 - i / 18)).toFixed(3)})`;
+      ctx.beginPath(); ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, R, a - Math.PI / 2, a2 - Math.PI / 2, true); ctx.closePath(); ctx.fill();
+    }
+    ctx.strokeStyle = `rgba(${scol},0.85)`; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.sin(sweep) * R, cy - Math.cos(sweep) * R); ctx.stroke();
+    // --- Forward sight cone ---
+    ctx.fillStyle = 'rgba(255, 240, 210, 0.07)';
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx - R * 0.13, cy - R * 0.45); ctx.lineTo(cx + R * 0.13, cy - R * 0.45); ctx.closePath(); ctx.fill();
+    // --- Relays ---
+    for (const r of game.city?.relays || []) {
+      const q = this._proj(r.x - p.x, r.z - p.z, p.yaw, R);
+      if (r.active) { ctx.strokeStyle = 'rgba(255,207,138,0.45)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(cx + q.x, cy + q.y, 3.5, 0, TAU); ctx.stroke(); }
+      else { ctx.save(); ctx.shadowColor = '#ffb85c'; ctx.shadowBlur = 8; ctx.fillStyle = '#ffb85c'; ctx.beginPath(); ctx.arc(cx + q.x, cy + q.y, 3.5, 0, TAU); ctx.fill(); ctx.restore(); }
+    }
+    // --- Survivors (< 40 m) ---
+    ctx.fillStyle = 'rgba(143,188,212,0.85)';
+    for (const n of game.npcs || []) if (Math.hypot(n.x - p.x, n.z - p.z) < 40) {
+      const q = this._proj(n.x - p.x, n.z - p.z, p.yaw, R); ctx.beginPath(); ctx.arc(cx + q.x, cy + q.y, 2, 0, TAU); ctx.fill();
+    }
+    // --- Extraction Gate ---
+    const ex = game.city?.extraction;
+    if (game.extractionUnlocked && ex) {
+      const q = this._proj(ex.x - p.x, ex.z - p.z, p.yaw, R);
+      const gx = clamp(cx + q.x, cx - R + 18, cx + R - 18), gy = clamp(cy + q.y, cy - R + 8, cy + R - 8);
+      ctx.fillStyle = 'rgba(200,240,200,0.92)'; ctx.strokeStyle = 'rgba(20,40,20,0.6)';
+      ctx.beginPath(); ctx.roundRect?.(gx - 17, gy - 7, 34, 14, 7); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#123'; ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('GATE', gx, gy + 0.5);
+    }
+    // --- Auditor fuzzy cloud (last-seen, pulsing) ---
+    if (danger && this._last) {
+      const q = this._proj(this._last.x - p.x, this._last.z - p.z, p.yaw, R);
+      const rad = R * 0.22 + Math.sin(t * 3) * 3;
+      const g = ctx.createRadialGradient(cx + q.x, cy + q.y, 0, cx + q.x, cy + q.y, rad);
+      g.addColorStop(0, 'rgba(255,74,58,0.85)'); g.addColorStop(0.55, 'rgba(255,74,58,0.38)'); g.addColorStop(1, 'rgba(255,40,20,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx + q.x, cy + q.y, rad, 0, TAU); ctx.fill();
+    }
+    // --- North marker on rim ---
+    const nq = this._proj(0, -1, p.yaw, R);
+    const nx = cx + Math.sin(nq.theta) * (R - 9), ny = cy - Math.cos(nq.theta) * (R - 9);
+    ctx.fillStyle = 'rgba(255,240,210,0.9)'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('N', nx, ny);
+    // --- Player triangle ---
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(cx, cy - 8); ctx.lineTo(cx - 5, cy + 6); ctx.lineTo(cx + 5, cy + 6); ctx.closePath(); ctx.fill();
+    ctx.restore();
+    // --- Badges ---
+    const rangeTxt = danger ? `~${Math.round(dist)}m` : '75m';
+    if (this.rangeEl && this._rangeText !== rangeTxt) { this.rangeEl.textContent = rangeTxt; this.rangeEl.classList.toggle('danger', danger); this._rangeText = rangeTxt; }
+    const showTimer = game.extractionTimer !== null && game.extractionTimer !== undefined && game.state === 'playing';
+    const timerTxt = showTimer ? fmt(Math.max(0, Math.ceil(game.extractionTimer))) : '';
+    if (this.timerEl && this._timerText !== timerTxt) { this.timerEl.textContent = timerTxt; this.timerEl.style.display = timerTxt ? 'block' : 'none'; this._timerText = timerTxt; }
+  }
+}
