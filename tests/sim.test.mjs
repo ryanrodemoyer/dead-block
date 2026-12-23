@@ -217,10 +217,39 @@ t('throwDecoy flies forward, shatters, pulls Hunter to INVESTIGATE', () => {
   assert.ok(Math.hypot(g.hunter.target.x - g.lastShatter.x, g.hunter.target.z - g.lastShatter.z) < 1e-9);
   assert.ok(g.lastShatter.x === x0 || g.lastShatter.z < 100);
 });
-t('NPC gives +1 decoy once per run', () => {
-  const g = mkGame(); const npc = g.npcs[0]; g.setPlayerPose(npc.x + 1, npc.z, Math.PI);
-  g.interact(); assert.equal(g.player.decoys, 4); assert.equal(npc.gaveDecoy, true);
-  g.interact(); assert.equal(g.player.decoys, 4, 'second talk grants nothing');
+t('NPC scout grants: supplies +2, spotter/hiding 20s reveal, once per NPC', () => {
+  const g = mkGame();
+  const grants = g.npcs.map((n) => n.grant);
+  assert.ok(grants.includes('supplies') && grants.includes('spotter') && grants.includes('hiding'), `grants=${grants}`);
+  assert.ok(grants.filter((x) => x === 'supplies').length >= 1 && grants.filter((x) => x === 'supplies').length <= 2);
+  assert.equal(grants.filter((x) => x === 'spotter').length, 2);
+  assert.ok(grants.filter((x) => x === 'hiding').length >= 1 && grants.filter((x) => x === 'hiding').length <= 2);
+  assert.ok(g.npcs.every((n) => !n.granted), 'no NPC granted before first talk');
+  const talk = (npc) => { g.setPlayerPose(npc.x + 1, npc.z, Math.PI); return g.interact(); };
+  // supplies (Marta, npcs[0])
+  const sup = g.npcs.find((n) => n.grant === 'supplies');
+  assert.equal(g.player.decoys, 3); talk(sup);
+  assert.equal(g.player.decoys, 5, 'supplies grants +2'); assert.equal(sup.granted, true); assert.equal(sup.gaveDecoy, true);
+  assert.ok(/supplies|bottle/i.test(g.message), `supplies message: ${g.message}`);
+  talk(sup); assert.equal(g.player.decoys, 5, 'second talk grants nothing');
+  // spotter: 20s reveal, quadrant message, expiry, second talk grants nothing
+  const spot = g.npcs.find((n) => n.grant === 'spotter');
+  g.setHunterState('PATROL', -108, -108);
+  talk(spot);
+  assert.equal(spot.granted, true); assert.ok(/\b[NS][WE]\b/.test(g.message), `spotter message names quadrant: ${g.message}`);
+  let s = g.snapshot(); assert.equal(s.reveal.spotter, true); assert.ok(Math.abs(s.reveal.spotterLeft - 20) < 0.1, `spotterLeft=${s.reveal.spotterLeft}`);
+  const until = g.reveal.spotterUntil; talk(spot); assert.equal(g.reveal.spotterUntil, until, 'second talk extends nothing');
+  for (let i = 0; i < 21; i++) g.step(1, {});
+  s = g.snapshot(); assert.equal(s.reveal.spotter, false, 'spotter reveal expires after 20s'); assert.equal(s.reveal.spotterLeft, 0);
+  // hiding: 20s reveal + expiry
+  const hid = g.npcs.find((n) => n.grant === 'hiding');
+  talk(hid); assert.equal(hid.granted, true);
+  s = g.snapshot(); assert.equal(s.reveal.hiding, true); assert.ok(Math.abs(s.reveal.hidingLeft - 20) < 0.1, `hidingLeft=${s.reveal.hidingLeft}`); assert.equal(s.reveal.permanentHiding, false);
+  const hUntil = g.reveal.hidingUntil; talk(hid); assert.equal(g.reveal.hidingUntil, hUntil);
+  for (let i = 0; i < 21; i++) g.step(1, {});
+  assert.equal(g.snapshot().reveal.hiding, false, 'hiding reveal expires after 20s');
+  // snapshot stays JSON-serializable (no Infinity)
+  const round = JSON.parse(JSON.stringify(g.snapshot())); assert.ok(round.reveal && 'spotter' in round.reveal && 'hidingLeft' in round.reveal);
 });
 t('phase raises Hunter speed smoothly', () => {
   const g = mkGame(); g.setPlayerPose(0, 100, 0);
@@ -255,6 +284,9 @@ t('Field Tape Log pickup: +1 decoy, lore, stats.logsFound, no re-collect', () =>
   const log = g.city.logs[0]; g.setPlayerPose(log.x, log.z, 0);
   const r = g.interact(); assert.equal(r.kind, 'log'); assert.equal(r.id, log.id);
   assert.equal(log.collected, true); assert.equal(g.player.decoys, 4); assert.equal(g.stats.logsFound, 1);
+  assert.equal(g.snapshot().reveal.permanentHiding, true, 'first log permanently unlocks hiding-spot radar');
+  assert.equal(g.snapshot().reveal.hiding, true); assert.equal(g.snapshot().reveal.hidingLeft, null);
+  const round = JSON.parse(JSON.stringify(g.snapshot())); assert.equal(round.reveal.permanentHiding, true);
   assert.ok(g.radioTranscript && g.radioTranscript.length > 5);
   assert.equal(g.interact(), null, 'collected log no longer interactable');
 });

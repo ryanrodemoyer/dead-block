@@ -47,6 +47,8 @@ export class Radar {
     ctx.clearRect(0, 0, w, hh);
     const cx = w / 2, cy = hh / 2, R = Math.min(w, hh) / 2 - 3;
     const t = (typeof performance !== 'undefined' ? performance.now() / 1000 : game.time || 0);
+    const revealSpotter = !!(game.reveal && typeof game.time === 'number' && game.time < game.reveal.spotterUntil);
+    const revealHiding = !!(game.reveal && (game.reveal.permanentHiding || game.time < game.reveal.hidingUntil));
     const dist = Math.hypot(h.x - p.x, h.z - p.z);
     const danger = hunterDanger(game); // single source of truth — in sync with compassData().hunterNear
     this.wrap?.classList.toggle('danger', danger);
@@ -111,8 +113,9 @@ export class Radar {
     for (const s of game.spotters || []) {
       if (s.active !== true) continue;
       const sd = Math.hypot(s.x - p.x, s.z - p.z);
-      if (sd > 45 && !game.extractionUnlocked) continue;
+      if (sd > 45 && !game.extractionUnlocked && !revealSpotter) continue;
       const q = this._proj(s.x - p.x, s.z - p.z, p.yaw, R), sx = cx + q.x, sy = cy + q.y;
+      if (revealSpotter && sd > 45) { ctx.save(); ctx.strokeStyle = 'rgba(255,184,92,0.35)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(sx, sy, 7, 0, TAU); ctx.stroke(); ctx.restore(); }
       if (s.lastPing && typeof game.time === 'number') { // fading ring at ping coords
         const age = game.time - s.lastPing.time;
         if (age >= 0 && age < 2) {
@@ -125,6 +128,15 @@ export class Radar {
       const color = locking ? (Math.floor(t * 4) % 2 ? '#ff4a3a' : '#8f1f16') : s.state === 'COOLDOWN' ? '#8a8f94' : '#ffb85c';
       ctx.save(); ctx.fillStyle = color; ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(sx, sy - 4); ctx.lineTo(sx + 4, sy); ctx.lineTo(sx, sy + 4); ctx.lineTo(sx - 4, sy); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+    }
+    // --- Hiding spots (20s scout grant or permanent first-log unlock, < 45 m) ---
+    if (revealHiding) {
+      ctx.fillStyle = 'rgba(94,184,160,0.75)';
+      for (const hs of game.city?.hidingSpots || []) {
+        if (Math.hypot(hs.x - p.x, hs.z - p.z) > 45) continue;
+        const q = this._proj(hs.x - p.x, hs.z - p.z, p.yaw, R);
+        ctx.fillRect(cx + q.x - 1.5, cy + q.y - 1.5, 3, 3);
+      }
     }
     // --- Auditor fuzzy cloud (last-seen, pulsing) ---
     if (danger && this._last) {

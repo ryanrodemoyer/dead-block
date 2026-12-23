@@ -214,6 +214,8 @@ t('restart: relay/gasp noiseSpike, STALK/HUNT, breath hold and bottle throw all 
   assert.ok(g.city.relays.every((r) => r.active === false && r.progress === 0));
   assert.ok((g.city.logs || []).every((l) => l.collected === false));
   assert.ok(g.npcs.every((n) => !n.gaveDecoy));
+  assert.deepEqual(g.reveal, { spotterUntil: 0, hidingUntil: 0, permanentHiding: false });
+  assert.ok(g.npcs.every((n) => !n.granted), 'all NPC grants reset');
   assert.ok(Math.abs(hunterDist(g.hunter, g.player) - hunterDist(fresh.hunter, fresh.player)) < 1e-9);
 });
 

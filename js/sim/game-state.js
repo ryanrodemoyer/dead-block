@@ -26,6 +26,7 @@ export class Game {
     this.tuning = null; this.tuningOn = false; this.holdBreathOn = false; this.tuneLevel = 0;
     this.bottles = []; this.lastShatter = null; this.radioTranscript = null;
     this.spotters = createSpotters(this.city); this._shatterSeen = null;
+    this.reveal = { spotterUntil: 0, hidingUntil: 0, permanentHiding: false };
   }
   start() { this.reset(); this.state = 'playing'; }
   restart() { this.start(); }
@@ -87,7 +88,24 @@ export class Game {
     const pr = this.prompt(); if (!pr) return null;
     if (pr.kind === 'npc') {
       this.activeDialogue = dialogueFor(pr.npc); this.activeDialogueNpc = pr.npc; this.dialogueUntil = this.time + 6;
-      if (!pr.npc.gaveDecoy) { pr.npc.gaveDecoy = true; this.player.decoys++; }
+      if (!pr.npc.granted) {
+        pr.npc.granted = true;
+        if (pr.npc.grant === 'supplies') {
+          this.player.decoys += 2; pr.npc.gaveDecoy = true;
+          this.message = `${pr.npc.name} shares supplies: +2 glass bottles.`;
+        } else if (pr.npc.grant === 'spotter') {
+          this.reveal.spotterUntil = Math.max(this.reveal.spotterUntil, this.time + 20);
+          const active = (this.spotters || []).filter((s) => s.active);
+          const sources = active.length ? active : (this.spotters || []);
+          const quads = [...new Set(sources.map((s) => `${s.z < 0 ? 'N' : 'S'}${s.x < 0 ? 'W' : 'E'}`))];
+          this.message = quads.length ? `${pr.npc.name} spots the Clerks: radar reveals active Clerks in ${quads.join(' and ')} for 20s.` : `${pr.npc.name} spots the Clerks: radar reveals active Clerks for 20s.`;
+        } else if (pr.npc.grant === 'hiding') {
+          this.reveal.hidingUntil = Math.max(this.reveal.hidingUntil, this.time + 20);
+          this.message = `${pr.npc.name} marks nearby hiding spots on the radar for 20s.`;
+        } else {
+          this.message = `${pr.npc.name} offers no supplies.`;
+        }
+      }
       this.lastInteract = { kind: 'npc', npc: pr.npc.id }; return this.activeDialogue;
     }
     if (pr.kind === 'relay') {
@@ -98,7 +116,8 @@ export class Game {
     }
     if (pr.kind === 'log') {
       pr.log.collected = true; this.player.decoys++; this.stats.logsFound++;
-      this.radioTranscript = pr.log.line; this.message = 'Field Tape Log recovered. +1 decoy bottle.';
+      if (this.stats.logsFound === 1) this.reveal.permanentHiding = true;
+      this.radioTranscript = pr.log.line; this.message = 'Field Tape Log recovered. +1 decoy bottle.' + (this.stats.logsFound === 1 ? ' Hiding spots now marked permanently.' : '');
       this.lastInteract = { kind: 'log', id: pr.log.id }; this.lastEvent = 'logPickup';
       return { kind: 'log', id: pr.log.id };
     }
@@ -220,6 +239,13 @@ export class Game {
       logs: (this.city.logs || []).map((l) => ({ id: l.id, x: l.x, z: l.z, collected: l.collected })),
       flares: (this.city.flares || []).map((f) => ({ id: f.id, x: f.x, z: f.z })),
       extractionUnlocked: this.extractionUnlocked, extractionTimer: this.extractionTimer === null ? null : Math.max(0, Math.ceil(this.extractionTimer)), activeDialogue: this.activeDialogue, message: this.message,
+      reveal: {
+        spotter: this.time < this.reveal.spotterUntil,
+        spotterLeft: Math.max(0, +(this.reveal.spotterUntil - this.time).toFixed(1)),
+        hiding: this.reveal.permanentHiding || this.time < this.reveal.hidingUntil,
+        hidingLeft: this.reveal.permanentHiding ? null : Math.max(0, +(this.reveal.hidingUntil - this.time).toFixed(1)),
+        permanentHiding: this.reveal.permanentHiding,
+      },
       lastEvent: this.lastEvent ?? null,
     };
   }

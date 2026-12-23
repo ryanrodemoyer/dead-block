@@ -208,13 +208,13 @@ export function generateCity(seed = 1337) {
     spotterLoops.push([[-72, 36], [-36, 36], [-36, 72], [-72, 72]], [[72, -72], [72, -36], [108, -36], [108, -72]]);
   }
   const npcDefs = [
-    { id: 'marta', name: 'Marta', px: -36, pz: -30, lines: ['The lamps hum. They always hum before it comes.', 'I heard it counting the windows last night.', 'Stay low. Stay quiet. It listens for boots.'] },
-    { id: 'doss', name: 'Doss', px: 36, pz: 30, lines: ['Three relays. That is all the city asks of you.', 'When the beacon wakes, it hears it too. Hurry.', 'The plaza floor is sunken for a reason. Old shelters.'] },
-    { id: 'ana', name: 'Ana', px: -72, pz: 54, lines: ['I saw it stand at the overpass. It was taller than the signs.', 'Its eyes do not blink. Neither should you, when it stares.', 'North gate opens only when every relay sings.'] },
-    { id: 'pavel', name: 'Pavel', px: 72, pz: -54, lines: ['I hid in a dumpster for two days. It walked past. Twice.', 'Crouching in the dark makes you furniture.', 'Ash falls where the wind wants. Fear falls where it wants.'] },
-    { id: 'iris', name: 'Iris', px: 36, pz: -108, lines: ['Do not trust a quiet avenue. Quiet means it is close.', 'I left my radio on. It answered in my voice.', 'Go north when the relays burn amber. Go.'] },
+    { id: 'marta', name: 'Marta', grant: 'supplies', px: -36, pz: -30, lines: ['The lamps hum. They always hum before it comes.', 'I heard it counting the windows last night.', 'Stay low. Stay quiet. It listens for boots.'] },
+    { id: 'doss', name: 'Doss', grant: 'spotter', px: 36, pz: 30, lines: ['Three relays. That is all the city asks of you.', 'When the beacon wakes, it hears it too. Hurry.', 'The plaza floor is sunken for a reason. Old shelters.'] },
+    { id: 'ana', name: 'Ana', grant: 'hiding', px: -72, pz: 54, lines: ['I saw it stand at the overpass. It was taller than the signs.', 'Its eyes do not blink. Neither should you, when it stares.', 'North gate opens only when every relay sings.'] },
+    { id: 'pavel', name: 'Pavel', grant: 'hiding', px: 72, pz: -54, lines: ['I hid in a dumpster for two days. It walked past. Twice.', 'Crouching in the dark makes you furniture.', 'Ash falls where the wind wants. Fear falls where it wants.'] },
+    { id: 'iris', name: 'Iris', grant: 'spotter', px: 36, pz: -108, lines: ['Do not trust a quiet avenue. Quiet means it is close.', 'I left my radio on. It answered in my voice.', 'Go north when the relays burn amber. Go.'] },
   ];
-  const npcs = npcDefs.map((d) => ({ id: d.id, name: d.name, ...place(d.px, d.pz), lines: d.lines }));
+  const npcs = npcDefs.map((d) => ({ id: d.id, name: d.name, grant: d.grant, ...place(d.px, d.pz), lines: d.lines }));
   // Field Tape Logs: plaza + open road intersections (clear of building footprints).
   const logDefs = [
     { id: 'log-plaza', px: -14, pz: 14, line: '...tape hiss... "It audited the plaza at dawn. Every window. Every door."' },
