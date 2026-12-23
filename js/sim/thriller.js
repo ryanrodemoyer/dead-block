@@ -7,7 +7,7 @@ export const RADIO_LINES = [
   '...static, then a voice in your own words, saying your name...',
   '...all relays live. The Auditor has heard every one of them...',
 ];
-export const freshStats = () => ({ timeSurvived: 0, closestCall: 999, breathHolds: 0, gasps: 0, decoysThrown: 0, relaysActivated: 0, logsFound: 0 });
+export const freshStats = () => ({ timeSurvived: 0, closestCall: 999, breathHolds: 0, gasps: 0, decoysThrown: 0, relaysActivated: 0, logsFound: 0, sprintTime: 0, pursuitTime: { PATROL: 0, INVESTIGATE: 0, STALK: 0, HUNT: 0, SEARCH: 0 }, hearings: 0 });
 // Single source of truth for compass/radar danger (gen-18): proximity OR finale.
 // LOS alone (even at 100m) is NOT danger — see hunterLOS in compassData().
 export const AUDITOR_ALERT_DIST = 45;

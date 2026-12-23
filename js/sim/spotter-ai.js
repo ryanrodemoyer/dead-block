@@ -123,15 +123,16 @@ export class Spotter {
 // Two spotters on open-street intersection loops, away from spawn (0,104).
 // Every waypoint passes through findClearSpot so none spawns in a building.
 export function createSpotters(city) {
+  const loops = city.spotterLoops || [[[-72, 36], [-36, 36], [-36, 72], [-72, 72]], [[72, -72], [72, -36], [108, -36], [108, -72]]];
   const reserved = [{ x: 0, z: 104 }];
   const clear = (x, z) => { const p = findClearSpot(x, z, city.colliders, city.roadLines, { minClearance: 1.0, reserved }); reserved.push(p); return p; };
   const mk = (id, loop, active) => {
     const waypoints = loop.map(([x, z]) => clear(x, z));
-    const home = clear(loop[0][0], loop[0][1]);
-    return new Spotter(city, id, waypoints, home.x, home.z, { active });
+    // Home at the (already cleared) first waypoint so restart/spawn agree.
+    return new Spotter(city, id, waypoints, waypoints[0].x, waypoints[0].z, { active });
   };
   return [
-    mk(0, [[-72, 36], [-36, 36], [-36, 72], [-72, 72]], true),
-    mk(1, [[72, -72], [72, -36], [108, -36], [108, -72]], false),
+    mk(0, loops[0], true),
+    mk(1, loops[1], false),
   ];
 }

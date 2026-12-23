@@ -139,12 +139,74 @@ export function generateCity(seed = 1337) {
   // sat in the gap between four buildings with <0.8 m clearance.)
   const reserved = [];
   const place = (px, pz, opts) => { const p = findClearSpot(px, pz, colliders, roadLines, { ...opts, reserved }); reserved.push(p); return p; };
-  const relayDefs = [
-    { id: 'relay-west', px: -108, pz: -36 },
-    { id: 'relay-east', px: 108, pz: 36 },
-    { id: 'relay-south', px: 36, pz: 108 },
-  ];
-  const relays = relayDefs.map((d) => ({ id: d.id, ...place(d.px, d.pz, { requireLOS: true }), active: false }));
+  // Tentative placement: only reserve on accept, so a candidate whose
+  // findClearSpot fallback would break a spacing constraint can be skipped.
+  const tryPlace = (px, pz, opts) => findClearSpot(px, pz, colliders, roadLines, { ...opts, reserved });
+  const SPAWN = { x: 0, z: 104 };
+  const distToSpawn = (x, z) => Math.hypot(x - SPAWN.x, z - SPAWN.z);
+  const intersections = [];
+  for (const rx of roadLines) for (const rz of roadLines) {
+    if (Math.abs(rx) <= 18 && Math.abs(rz) <= 18) continue; // plaza interior
+    intersections.push({ x: rx, z: rz });
+  }
+  const shuffle = (arr) => { const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  // --- Seeded relay placement: 3 intersections, pairwise >= 60 m and
+  // >= 40 m from spawn, never in the opening-street quadrant. ---
+  const relayCandidates = intersections.filter((p) => distToSpawn(p.x, p.z) >= 40 && !(p.z > 72 && Math.abs(p.x) < 36));
+  const pickRelays = (ordered, minSep) => {
+    const picked = [];
+    for (const c of ordered) {
+      if (picked.length === 3) break;
+      const p = tryPlace(c.x, c.z, { requireLOS: true });
+      if (distToSpawn(p.x, p.z) < 40) continue;
+      if (picked.some((q) => Math.hypot(p.x - q.x, p.z - q.z) < minSep)) continue;
+      reserved.push(p); picked.push(p);
+    }
+    return picked;
+  };
+  let relays = [];
+  // Greedy over a shuffled order, with deterministic re-shuffles, then a
+  // plain roadLines-order scan as the clean fallback.
+  for (let attempt = 0; attempt < 20 && relays.length < 3; attempt++) relays = pickRelays(shuffle(relayCandidates), 60);
+  if (relays.length < 3) { const before = reserved.length; relays = pickRelays(relayCandidates, 60); if (relays.length < 3) reserved.length = before; }
+  // Last resort (unreachable on the 7x7 grid): relax pairwise spacing to one pitch.
+  if (relays.length < 3) { const before = reserved.length; relays = pickRelays(relayCandidates, 36); if (relays.length < 3) reserved.length = before; }
+  relays = relays.map((p, i) => ({ id: `relay-${i + 1}`, ...p, active: false }));
+  // --- Seeded Auditor spawn: clear intersection >= 50 m from spawn,
+  // strongly preferring no direct building LOS to spawn. ---
+  const hunterCandidates = intersections.filter((p) => distToSpawn(p.x, p.z) >= 50);
+  const noLOS = shuffle(hunterCandidates.filter((p) => !hasBuildingLOS(p.x, p.z, SPAWN.x, SPAWN.z, colliders)));
+  const hunterSpawn = (() => {
+    for (const c of [...noLOS, ...shuffle(hunterCandidates)]) {
+      const p = tryPlace(c.x, c.z, {});
+      if (distToSpawn(p.x, p.z) >= 50) { reserved.push(p); return p; }
+    }
+    const fb = place(-108, -108, {}); return fb; // deterministic fallback (dist ~213 m)
+  })();
+  const hunterStartWpi = waypoints.length ? Math.floor(rng() * waypoints.length) : 0;
+  // --- Seeded Clerk patrol loops: two disjoint 4-corner rectangles. ---
+  const rectLoop = (minSpawnDist, used) => {
+    for (let attempt = 0; attempt < 200; attempt++) {
+      const xs = shuffle(roadLines), zs = shuffle(roadLines);
+      const [x1, x2] = [Math.min(xs[0], xs[1]), Math.max(xs[0], xs[1])];
+      const [z1, z2] = [Math.min(zs[0], zs[1]), Math.max(zs[0], zs[1])];
+      const corners = [[x1, z1], [x2, z1], [x2, z2], [x1, z2]];
+      if (corners.some(([x, z]) => Math.abs(x) <= 18 && Math.abs(z) <= 18)) continue;
+      if (corners.some(([x, z]) => Math.hypot(x - SPAWN.x, z - SPAWN.z) < minSpawnDist)) continue;
+      if (corners.some(([x, z]) => used.some(([ux, uz]) => ux === x && uz === z))) continue;
+      return corners;
+    }
+    return null;
+  };
+  const spotterLoops = [];
+  const loop0 = rectLoop(40, []);
+  if (loop0) spotterLoops.push(loop0);
+  const loop1 = loop0 ? rectLoop(40, loop0) : null;
+  if (loop1) spotterLoops.push(loop1);
+  if (spotterLoops.length < 2) { // deterministic fallback (the pre-gen-26 loops)
+    spotterLoops.length = 0;
+    spotterLoops.push([[-72, 36], [-36, 36], [-36, 72], [-72, 72]], [[72, -72], [72, -36], [108, -36], [108, -72]]);
+  }
   const npcDefs = [
     { id: 'marta', name: 'Marta', px: -36, pz: -30, lines: ['The lamps hum. They always hum before it comes.', 'I heard it counting the windows last night.', 'Stay low. Stay quiet. It listens for boots.'] },
     { id: 'doss', name: 'Doss', px: 36, pz: 30, lines: ['Three relays. That is all the city asks of you.', 'When the beacon wakes, it hears it too. Hurry.', 'The plaza floor is sunken for a reason. Old shelters.'] },
@@ -170,7 +232,7 @@ export function generateCity(seed = 1337) {
   return {
     seed, bounds: { minX: -HALF, maxX: HALF, minZ: -HALF, maxZ: HALF },
     buildings, colliders, lamps, cars, barricades, hidingSpots, rubble, waypoints,
-    npcs, relays, logs, flares, extraction: { x: 0, z: -118, name: 'North Overpass / Subway Gate' },
+    npcs, relays, logs, flares, hunterSpawn, hunterStartWpi, spotterLoops, extraction: { x: 0, z: -118, name: 'North Overpass / Subway Gate' },
     plaza: { x: 0, z: 0, w: 60, d: 60 }, roadLines, pitch: PITCH,
   };
 }

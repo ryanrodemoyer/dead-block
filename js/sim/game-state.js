@@ -15,7 +15,8 @@ export class Game {
   reset() {
     this.state = 'title'; this.time = 0;
     this.player = { x: SPAWN.x, z: SPAWN.z, yaw: SPAWN.yaw, pitch: 0, stamina: 100, crouch: false, flashlight: false, hidden: false, noise: 0, dread: 0, bpm: 62, bpmSmooth: 62, exhausted: false, sprinting: false, moving: false, noiseSpike: 0, breath: 100, holdingBreath: false, breathExhausted: false, decoys: 3 };
-    this.hunter = new Hunter(this.city, 36, 54); // ~62m from spawn, off-axis, no LOS: audible dread, no dead silence.
+    const hs = this.city.hunterSpawn || { x: -108, z: -108 };
+    this.hunter = new Hunter(this.city, hs.x, hs.z, this.city.hunterStartWpi || 0); // seeded spawn / first patrol waypoint
     this.npcs = createNpcs(this.city);
     this.city.relays.forEach((r) => { r.active = false; r.progress = 0; });
     this.activeDialogue = null; this.activeDialogueNpc = null; this.message = ''; this.extractionUnlocked = false; this.extractionTimer = null;
@@ -136,6 +137,7 @@ export class Game {
     if (p.exhausted && p.stamina >= 25) p.exhausted = false;
     const sprinting = !!input.sprint && !p.crouch && !p.exhausted && p.stamina > 0;
     p.sprinting = sprinting;
+    if (sprinting) this.stats.sprintTime += dt;
     const speed = p.crouch ? 1.6 : sprinting ? 6.2 : 3.3;
     let mx = 0, mz = 0;
     if (input.forward) { mx += fwd.x; mz += fwd.z; }
@@ -174,7 +176,12 @@ export class Game {
       this._shatterSeen = this.lastShatter;
       for (const s of this.spotters) if (s.active && s.state === 'PATROL' && Math.hypot(s.x - this.lastShatter.x, s.z - this.lastShatter.z) <= SPOTTER_DECOY_RADIUS) s.investigateAt(this.lastShatter.x, this.lastShatter.z);
     }
+    const hunterStateBefore = this.hunter.state;
     const d = this.hunter.update(dt, p, this.phase, this.extractionUnlocked);
+    // PATROL -> INVESTIGATE inside Hunter.update is only reachable via HEAR
+    // (SEE -> STALK; decoy shatter already ran via updateBottles above).
+    if (hunterStateBefore === 'PATROL' && this.hunter.state === 'INVESTIGATE') this.stats.hearings++;
+    if (this.hunter.state in this.stats.pursuitTime) this.stats.pursuitTime[this.hunter.state] += dt;
     if (d < this.stats.closestCall) this.stats.closestCall = d;
     updateNpcs(this.npcs, this.hunter, dt, this.time);
     // Spotters report after the Hunter update so a ping takes effect next tick.

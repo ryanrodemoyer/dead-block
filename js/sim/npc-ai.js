@@ -1,6 +1,8 @@
 // Survivor behaviours + dialogue lookup. Zero DOM.
 export function createNpcs(city) {
-  return city.npcs.map((n) => ({ ...n, behavior: 'idle', dialogueIndex: 0, gaveDecoy: false, phase: Math.random() * 6 }));
+  // Deterministic phase from NPC coordinates/index (no Math.random):
+  // stable per seed, distinct per NPC.
+  return city.npcs.map((n, i) => ({ ...n, behavior: 'idle', dialogueIndex: 0, gaveDecoy: false, phase: (((n.x * 31 + n.z * 17 + i * 97) % 628) + 628) % 628 / 100 }));
 }
 export function updateNpcs(npcs, hunter, dt, time) {
   for (const n of npcs) {

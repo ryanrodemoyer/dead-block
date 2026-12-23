@@ -226,7 +226,7 @@ t('compass bearings: 0 ahead, +-90 sides; closestCall + reset', () => {
   g.step(0.1, {}); assert.ok(g.stats.closestCall <= 10.5, `closestCall=${g.stats.closestCall}`);
   tuneRelay(g, g.city.relays[0]); g.throwDecoy();
   g.restart();
-  assert.deepEqual(g.stats, { timeSurvived: 0, closestCall: 999, breathHolds: 0, gasps: 0, decoysThrown: 0, relaysActivated: 0, logsFound: 0 });
+  assert.deepEqual(g.stats, { timeSurvived: 0, closestCall: 999, breathHolds: 0, gasps: 0, decoysThrown: 0, relaysActivated: 0, logsFound: 0, sprintTime: 0, pursuitTime: { PATROL: 0, INVESTIGATE: 0, STALK: 0, HUNT: 0, SEARCH: 0 }, hearings: 0 });
   assert.equal(g.phase, 0); assert.equal(g.player.decoys, 3); assert.equal(g.player.breath, 100);
   assert.equal(g.bottles.length, 0); assert.equal(g.lastShatter, null); assert.equal(g.radioTranscript, null);
   assert.equal(g.city.relays.filter((r) => r.active).length, 0);
@@ -269,6 +269,34 @@ t('relays/NPCs/logs clear, reachable within 3.2m, relays have road LOS (multi-se
       assert.ok(los, `seed ${seed}: ${r.id} at (${r.x}, ${r.z}) has no LOS from any road intersection`);
     }
   }
+});
+t('gen-26: multi-seed layout variety + determinism (20 seeds)', () => {
+  const layouts = new Set(), hunterSpawns = new Set(), loopSets = new Set();
+  for (let seed = 1; seed <= 20; seed++) {
+    const a = generateCity(seed), b = generateCity(seed);
+    assert.deepEqual(JSON.stringify(a), JSON.stringify(b), `seed ${seed} not deterministic`);
+    assert.deepEqual(a.extraction, { x: 0, z: -118, name: 'North Overpass / Subway Gate' });
+    assert.equal(a.relays.length, 3);
+    for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++)
+      assert.ok(Math.hypot(a.relays[i].x - a.relays[j].x, a.relays[i].z - a.relays[j].z) >= 60, `seed ${seed} relays ${i}/${j} < 60 m`);
+    for (const r of a.relays) assert.ok(Math.hypot(r.x, r.z - 104) >= 40, `seed ${seed} relay ${r.id} < 40 m from spawn`);
+    layouts.add(JSON.stringify(a.relays.map((r) => [r.x, r.z])));
+    assert.ok(a.hunterSpawn && Math.hypot(a.hunterSpawn.x, a.hunterSpawn.z - 104) >= 50, `seed ${seed} hunterSpawn too close`);
+    hunterSpawns.add(`${a.hunterSpawn.x},${a.hunterSpawn.z}`);
+    assert.equal(a.spotterLoops.length, 2);
+    assert.ok(a.spotterLoops.every((l) => l.length === 4), `seed ${seed} loop length`);
+    const flat = a.spotterLoops.flatMap((l) => l.map(([x, z]) => `${x},${z}`));
+    assert.equal(new Set(flat).size, 8, `seed ${seed} spotter loops not disjoint`);
+    for (const [x, z] of a.spotterLoops[0]) assert.ok(Math.hypot(x, z - 104) >= 40, `seed ${seed} loop 0 point < 40 m from spawn`);
+    loopSets.add(JSON.stringify(a.spotterLoops));
+  }
+  assert.ok(layouts.size >= 3, `only ${layouts.size} distinct relay layouts`);
+  assert.ok(hunterSpawns.size >= 2, `hunterSpawn never varies: ${[...hunterSpawns]}`);
+  assert.ok(loopSets.size >= 2, `spotter loops never vary`);
+  // Game determinism: two fresh games on the same seed agree.
+  const g1 = new Game(42); g1.start(); const g2 = new Game(42); g2.start();
+  assert.deepEqual(g1.hunter.x, g2.hunter.x); assert.deepEqual(g1.hunter.z, g2.hunter.z); assert.deepEqual(g1.hunter.wpi, g2.hunter.wpi);
+  assert.deepEqual(g1.spotters.map((s) => [s.x, s.z]), g2.spotters.map((s) => [s.x, s.z]));
 });
 t('gen-18: hunterDanger/compass hunterNear single source of truth (45m or unlocked)', () => {
   assert.equal(AUDITOR_ALERT_DIST, 45);

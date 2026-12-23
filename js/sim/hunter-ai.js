@@ -41,15 +41,15 @@ export const HUNTER_SM = Object.freeze({
   }),
 });
 export class Hunter {
-  constructor(city, x = -90, z = -90) {
+  constructor(city, x = -90, z = -90, wpi = 0) {
     this.city = city; this.x = x; this.z = z; this.yaw = 0;
-    this.state = 'PATROL'; this.wpi = 0; this.timer = 0; this.stare = 0;
+    this.state = 'PATROL'; this.wpi = wpi; this.timer = 0; this.stare = 0;
     this.lastKnown = { x, z }; this.target = null; this.noiseSpike = 0;
   }
-  reset(x = -90, z = -90) {
+  reset(x = -90, z = -90, wpi = 0) {
     this.x = x; this.z = z;
     if (!this.transition('RESET')) { this.state = 'PATROL'; this.timer = 0; this.stare = 0; }
-    this.yaw = 0; this.wpi = 0; this.target = null;
+    this.yaw = 0; this.wpi = wpi; this.target = null;
     this.lastKnown = { x, z }; this.noiseSpike = 0;
   }
   // Single entry point for all state changes. Unknown / inapplicable

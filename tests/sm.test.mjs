@@ -179,19 +179,19 @@ t('restart: relay/gasp noiseSpike, STALK/HUNT, breath hold and bottle throw all 
   assert.deepEqual(g.bottles, []);
   assert.equal(g.lastShatter, null);
   assert.equal(g.radioTranscript, null);
-  assert.deepEqual(g.stats, { timeSurvived: 0, closestCall: 999, breathHolds: 0, gasps: 0, decoysThrown: 0, relaysActivated: 0, logsFound: 0 });
+  assert.deepEqual(g.stats, { timeSurvived: 0, closestCall: 999, breathHolds: 0, gasps: 0, decoysThrown: 0, relaysActivated: 0, logsFound: 0, sprintTime: 0, pursuitTime: { PATROL: 0, INVESTIGATE: 0, STALK: 0, HUNT: 0, SEARCH: 0 }, hearings: 0 });
 
-  // Hunter back to spawn PATROL.
+  // Hunter back to seeded spawn PATROL.
   assert.equal(g.hunter.state, 'PATROL');
-  assert.equal(g.hunter.x, 36);
-  assert.equal(g.hunter.z, 54);
+  assert.equal(g.hunter.x, g.city.hunterSpawn.x);
+  assert.equal(g.hunter.z, g.city.hunterSpawn.z);
   assert.equal(g.hunter.yaw, 0);
-  assert.equal(g.hunter.wpi, 0);
+  assert.equal(g.hunter.wpi, g.city.hunterStartWpi);
   assert.equal(g.hunter.timer, 0);
   assert.equal(g.hunter.stare, 0);
   assert.equal(g.hunter.target, null);
   assert.equal(g.hunter.noiseSpike, 0);
-  assert.deepEqual(g.hunter.lastKnown, { x: 36, z: 54 });
+  assert.deepEqual(g.hunter.lastKnown, { x: g.city.hunterSpawn.x, z: g.city.hunterSpawn.z });
 
   // World state clean.
   assert.equal(g.city.relays.length, 3);
