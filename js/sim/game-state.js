@@ -14,7 +14,7 @@ export class Game {
   }
   reset() {
     this.state = 'title'; this.time = 0;
-    this.player = { x: SPAWN.x, z: SPAWN.z, yaw: SPAWN.yaw, pitch: 0, stamina: 100, crouch: false, flashlight: false, hidden: false, noise: 0, dread: 0, bpm: 62, bpmSmooth: 62, exhausted: false, sprinting: false, moving: false, noiseSpike: 0, breath: 100, holdingBreath: false, breathExhausted: false, decoys: 3 };
+    this.player = { x: SPAWN.x, z: SPAWN.z, yaw: SPAWN.yaw, pitch: 0, stamina: 100, crouch: false, flashlight: false, hidden: false, noise: 0, dread: 0, bpm: 62, bpmSmooth: 62, exhausted: false, sprinting: false, moving: false, vx: 0, vz: 0, noiseSpike: 0, breath: 100, holdingBreath: false, breathExhausted: false, decoys: 3 };
     const hs = this.city.hunterSpawn || { x: -108, z: -108 };
     this.hunter = new Hunter(this.city, hs.x, hs.z, this.city.hunterStartWpi || 0); // seeded spawn / first patrol waypoint
     this.npcs = createNpcs(this.city);
@@ -138,6 +138,7 @@ export class Game {
     const sprinting = !!input.sprint && !p.crouch && !p.exhausted && p.stamina > 0;
     p.sprinting = sprinting;
     if (sprinting) this.stats.sprintTime += dt;
+    const prevX = p.x, prevZ = p.z;
     const speed = p.crouch ? 1.6 : sprinting ? 6.2 : 3.3;
     let mx = 0, mz = 0;
     if (input.forward) { mx += fwd.x; mz += fwd.z; }
@@ -149,6 +150,8 @@ export class Game {
       const l = Math.hypot(mx, mz);
       moveCircle(p, (mx / l) * speed * dt, (mz / l) * speed * dt, 0.6, this.city);
     }
+    p.vx = dt > 0 ? (p.x - prevX) / dt : 0;
+    p.vz = dt > 0 ? (p.z - prevZ) / dt : 0;
     // Finale: auto-escape on crossing the unlocked north gate (E still works).
     if (this.extractionUnlocked && Math.hypot(this.city.extraction.x - p.x, this.city.extraction.z - p.z) < 4.5) {
       this.state = 'escaped'; this.activeDialogue = null; this.activeDialogueNpc = null;
@@ -162,7 +165,7 @@ export class Game {
         this.lastEvent = 'gate_sealed'; this.message = 'The north gate sealed. The Audit claimed the block.'; return p;
       }
     }
-    p.stamina = clamp(p.stamina + (sprinting && p.moving ? -22 * dt : 13 * dt), 0, 100);
+    p.stamina = clamp(p.stamina + (sprinting && p.moving ? -22 * dt : (!p.moving || p.crouch ? 13 * dt : 5 * dt)), 0, 100);
     if (sprinting && p.moving && p.stamina <= 0) p.exhausted = true;
     p.hidden = p.crouch && this.city.hidingSpots.some((h) => Math.hypot(h.x - p.x, h.z - p.z) < 2.4);
     updateBreath(this, dt, wantHold);
@@ -180,7 +183,7 @@ export class Game {
     const d = this.hunter.update(dt, p, this.phase, this.extractionUnlocked);
     // PATROL -> INVESTIGATE inside Hunter.update is only reachable via HEAR
     // (SEE -> STALK; decoy shatter already ran via updateBottles above).
-    if (hunterStateBefore === 'PATROL' && this.hunter.state === 'INVESTIGATE') this.stats.hearings++;
+    if ((hunterStateBefore === 'PATROL' || hunterStateBefore === 'SEARCH') && this.hunter.state === 'INVESTIGATE') this.stats.hearings++;
     if (this.hunter.state in this.stats.pursuitTime) this.stats.pursuitTime[this.hunter.state] += dt;
     if (d < this.stats.closestCall) this.stats.closestCall = d;
     updateNpcs(this.npcs, this.hunter, dt, this.time);
@@ -189,7 +192,7 @@ export class Game {
     let spotterPing = false;
     for (const s of this.spotters) {
       const r = s.update(dt, p, this.time);
-      if (r?.reported) { this.hunter.investigateAt(r.x, r.z); this.lastEvent = 'spotter_ping'; spotterPing = true; }
+      if (r?.reported) { this.hunter.receiveReport(r.x, r.z); this.lastEvent = 'spotter_ping'; spotterPing = true; }
     }
     const stateWeight = { PATROL: 0, INVESTIGATE: 0.25, STALK: 0.55, HUNT: 1, SEARCH: 0.4 }[this.hunter.state] || 0;
     const proximity = clamp(1 - d / 30, 0, 1);

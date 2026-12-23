@@ -2,7 +2,7 @@
 // Run: node tests/sm.test.mjs [--mermaid]
 import assert from 'node:assert';
 import { Game } from '../js/sim/game-state.js';
-import { Hunter, hunterDist } from '../js/sim/hunter-ai.js';
+import { Hunter, HUNTER_SM, hunterDist } from '../js/sim/hunter-ai.js';
 import { hasLOS } from '../js/sim/collision.js';
 
 const SEED = 1337;
@@ -191,6 +191,9 @@ t('restart: relay/gasp noiseSpike, STALK/HUNT, breath hold and bottle throw all 
   assert.equal(g.hunter.stare, 0);
   assert.equal(g.hunter.target, null);
   assert.equal(g.hunter.noiseSpike, 0);
+  assert.equal(g.hunter.heardCount, 0);
+  assert.equal(g.hunter.lastHeardAge, Infinity);
+  assert.equal(g.player.vx, 0); assert.equal(g.player.vz, 0);
   assert.deepEqual(g.hunter.lastKnown, { x: g.city.hunterSpawn.x, z: g.city.hunterSpawn.z });
 
   // World state clean.
@@ -269,6 +272,76 @@ t('relays: 0 -> 1 -> 2 -> 3 unlocks extraction, interact at north gate escapes',
   assert.equal(g.interact().kind, 'extract');
   assert.equal(g.state, 'escaped');
   assert.equal(g.activeDialogue, null);
+});
+
+// 5. gen-27: predictive hearing, relay-biased patrol, receiveReport, stamina regen.
+const quietPlayer = (x, z) => ({ x, z, vx: 0, vz: 0, noise: 0, flashlight: false, crouch: false, hidden: false, holdingBreath: false });
+const loudPlayer = (x, z, vx = 0, vz = 0) => ({ ...quietPlayer(x, z), vx, vz, noise: 1 });
+
+t('gen-27 INVESTIGATE re-targets moving loud player with bounded in-bounds lead', () => {
+  const g = mkGame(); g.city.colliders = [];
+  const h = new Hunter(g.city, 0, 0); h.state = 'INVESTIGATE'; h.target = { x: 20, z: 0 };
+  h.update(0.1, loudPlayer(20, 0, 6, 0)); // dist 20 > sight 14, < hearing 30; leadT capped at 1.2s
+  assert.equal(h.state, 'INVESTIGATE');
+  assert.ok(h.target.x > 20, `lead not ahead: ${JSON.stringify(h.target)}`);
+  assert.ok(h.target.x <= 20 + 6 * 1.2 + 1e-9, `lead exceeds 1.2s cap: ${h.target.x}`);
+  assert.ok(Math.abs(h.target.x - 27.2) < 0.01, `expected capped lead 27.2, got ${h.target.x}`);
+  assert.ok(h.target.x < g.city.bounds.maxX - 1 && h.target.z < g.city.bounds.maxZ - 1 && h.target.x > g.city.bounds.minX + 1 && h.target.z > g.city.bounds.minZ + 1);
+  assert.equal(h.heardCount, 1, 'distinct hearing after Infinity silence should count');
+  assert.equal(h.lastHeardAge, 0);
+  // Near the edge the lead must be clamped strictly inside bounds.
+  h.update(0.1, loudPlayer(124, 0, 6, 0));
+  assert.ok(h.target.x <= g.city.bounds.maxX - 1 + 1e-9, `out-of-bounds target ${h.target.x}`);
+});
+
+t('gen-27 SEARCH re-hears loud player and transitions back to INVESTIGATE', () => {
+  assert.equal(HUNTER_SM.SEARCH.HEAR, 'INVESTIGATE');
+  const g = mkGame(); g.city.colliders = [];
+  const h = new Hunter(g.city, 0, 0); h.state = 'SEARCH'; h.target = { x: 0, z: 30 };
+  h.update(0.1, loudPlayer(20, 0));
+  assert.equal(h.state, 'INVESTIGATE'); assert.equal(h.heardCount, 1);
+  assert.ok(Math.hypot(h.target.x - 20, h.target.z) < 1e-9);
+});
+
+t('gen-27 PATROL after heardCount>=2 biases toward nearest inactive relay without sticking', () => {
+  const g = mkGame(); g.city.colliders = [];
+  const h = new Hunter(g.city, -108, -108, 0); h.heardCount = 2;
+  const seen = [];
+  // Teleport to the current waypoint each round: tests advancement/dwell only.
+  while (seen.length < 4) {
+    const wp = g.city.waypoints[h.wpi % g.city.waypoints.length]; h.x = wp.x; h.z = wp.z;
+    const before = h.wpi; let guard = 0;
+    while (h.wpi === before && guard++ < 30) h.update(0.1, quietPlayer(110, 110));
+    assert.notEqual(h.wpi, before, 'patrol waypoint never advanced');
+    seen.push(h.wpi); const next = g.city.waypoints[h.wpi % g.city.waypoints.length];
+    const relay = g.city.relays.filter((r) => !r.active).sort((a, b) => Math.hypot(a.x - wp.x, a.z - wp.z) - Math.hypot(b.x - wp.x, b.z - wp.z))[0];
+    assert.ok(Math.hypot(next.x - relay.x, next.z - relay.z) <= 55, `biased waypoint ${JSON.stringify(next)} not within 55m of relay ${JSON.stringify(relay)}`);
+  }
+  assert.equal(seen.length, 4, `expected 4 patrol advances, got ${seen}`);
+  assert.ok(new Set(seen).size > 1, `patrol stuck on single waypoint ${seen}`);
+});
+
+t('gen-27 receiveReport during HUNT/STALK updates lastKnown and bumps stare, no state reset', () => {
+  const g = mkGame(); const h = new Hunter(g.city, 0, 0);
+  for (const st of ['HUNT', 'STALK']) {
+    h.state = st; h.stare = 0.5; h.lastKnown = { x: 1, z: 1 };
+    assert.equal(h.receiveReport(5, 6), true);
+    assert.equal(h.state, st); assert.deepEqual(h.lastKnown, { x: 5, z: 6 }); assert.ok(Math.abs(h.stare - 0.85) < 1e-9);
+    h.stare = 1.9; h.receiveReport(7, 8); assert.equal(h.stare, 2, 'stare bump must cap at 2');
+  }
+  h.state = 'PATROL'; h.receiveReport(9, 9);
+  assert.equal(h.state, 'INVESTIGATE'); assert.deepEqual(h.target, { x: 9, z: 9 });
+});
+
+t('gen-27 stamina regens 13/s stationary/crouched, 5/s walking upright', () => {
+  const g = mkGame(); g.setHunterState('PATROL', -110, -110); g.setPlayerPose(0, 100, 0);
+  g.player.stamina = 50; for (let i = 0; i < 10; i++) g.step(0.1, {});
+  assert.ok(Math.abs(g.player.stamina - 63) < 1e-9, `stationary ${g.player.stamina} != 63`);
+  g.player.stamina = 50; for (let i = 0; i < 10; i++) g.step(0.1, { forward: true });
+  assert.ok(Math.abs(g.player.stamina - 55) < 1e-9, `walking ${g.player.stamina} != 55`);
+  g.player.stamina = 50; for (let i = 0; i < 10; i++) g.step(0.1, { forward: true, crouch: true });
+  assert.ok(Math.abs(g.player.stamina - 63) < 1e-9, `crouched-moving ${g.player.stamina} != 63`);
+  assert.ok(g.player.vz < 0, 'player velocity should reflect actual displacement');
 });
 
 const failed = results.filter((r) => !r.ok);

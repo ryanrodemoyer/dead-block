@@ -35,6 +35,7 @@ export const HUNTER_SM = Object.freeze({
   }),
   SEARCH: Object.freeze({
     SEE: 'STALK',
+    HEAR: 'INVESTIGATE',
     INVESTIGATE: 'INVESTIGATE',
     ARRIVED: 'PATROL',
     RESET: 'PATROL',
@@ -45,12 +46,14 @@ export class Hunter {
     this.city = city; this.x = x; this.z = z; this.yaw = 0;
     this.state = 'PATROL'; this.wpi = wpi; this.timer = 0; this.stare = 0;
     this.lastKnown = { x, z }; this.target = null; this.noiseSpike = 0;
+    this.heardCount = 0; this.lastHeardAge = Infinity;
   }
   reset(x = -90, z = -90, wpi = 0) {
     this.x = x; this.z = z;
     if (!this.transition('RESET')) { this.state = 'PATROL'; this.timer = 0; this.stare = 0; }
     this.yaw = 0; this.wpi = wpi; this.target = null;
     this.lastKnown = { x, z }; this.noiseSpike = 0;
+    this.heardCount = 0; this.lastHeardAge = Infinity;
   }
   // Single entry point for all state changes. Unknown / inapplicable
   // events are no-ops (return false, leaving state/timer/stare/target
@@ -89,10 +92,57 @@ export class Hunter {
     this.transition('INVESTIGATE', { x, z });
     return this.state === 'INVESTIGATE';
   }
+  receiveReport(x, z) {
+    if (this.state === 'STALK' || this.state === 'HUNT') {
+      this.lastKnown = { x, z };
+      this.stare = Math.min(2, this.stare + 0.35);
+      return true;
+    }
+    return this.investigateAt(x, z);
+  }
+  predictiveTarget(player, invSpeed = 3.4) {
+    const d = dist(this.x, this.z, player.x, player.z);
+    const leadT = Math.min(1.2, d / Math.max(invSpeed, 0.1));
+    let tx = player.x + (player.vx || 0) * leadT;
+    let tz = player.z + (player.vz || 0) * leadT;
+    const b = this.city.bounds;
+    if (b) {
+      tx = Math.max(b.minX + 1.0, Math.min(b.maxX - 1.0, tx));
+      tz = Math.max(b.minZ + 1.0, Math.min(b.maxZ - 1.0, tz));
+    }
+    return { x: tx, z: tz };
+  }
+  // Deterministic next patrol waypoint: cycle (in wpi order, wrapping) through
+  // waypoints within `radius` of `anchor`; null if none. Never returns the
+  // current wpi when there is another candidate, so it cannot ping-pong/stick
+  // on a single point.
+  _nextWaypointNear(anchor, radius = 55) {
+    const wps = this.city.waypoints;
+    if (!wps?.length || !anchor) return null;
+    const candidates = [];
+    wps.forEach((wp, i) => { if (dist(wp.x, wp.z, anchor.x, anchor.z) <= radius) candidates.push(i); });
+    if (!candidates.length) return null;
+    const cur = ((this.wpi % wps.length) + wps.length) % wps.length;
+    const next = candidates.find((i) => i > cur) ?? candidates[0];
+    return next === cur && candidates.length > 1 ? candidates.find((i) => i !== cur) : next;
+  }
+  _advancePatrol() {
+    if (this.heardCount >= 2) {
+      const anchor = { x: this.x, z: this.z }; // nearest inactive relay to the Auditor
+      const inactive = (this.city.relays || []).filter((r) => !r.active)
+        .sort((a, b) => dist(a.x, a.z, anchor.x, anchor.z) - dist(b.x, b.z, anchor.x, anchor.z))[0];
+      const targetAnchor = inactive || this.city.extraction;
+      const next = targetAnchor ? this._nextWaypointNear(targetAnchor) : null;
+      if (next !== null) { this.wpi = next; return; }
+    }
+    this.wpi++;
+  }
   hear(player) {
     const d = dist(this.x, this.z, player.x, player.z);
     const radius = 8 + player.noise * 22 + (this.noiseSpike > 0 ? 45 : 0);
-    return player.noise > 0.15 && d < radius;
+    const heard = player.noise > 0.15 && d < radius;
+    if (heard) this.lastHeardAge = 0;
+    return heard;
   }
   faceToward(x, z) { this.yaw = Math.atan2(x - this.x, -(z - this.z)); }
   walkToward(x, z, speed, dt) {
@@ -103,6 +153,7 @@ export class Hunter {
     return false;
   }
   update(dt, player, phase = 0, finale = false) {
+    this.lastHeardAge += dt; // Infinity + dt stays Infinity
     if (this.noiseSpike > 0) this.noiseSpike -= dt;
     const d = dist(this.x, this.z, player.x, player.z);
     const sees = this.spotCheck(player, phase, finale);
@@ -112,13 +163,23 @@ export class Hunter {
     switch (this.state) {
       case 'PATROL': {
         if (sees) { this.transition('SEE'); break; }
-        if (this.hear(player)) { this.transition('HEAR', { x: player.x, z: player.z }); break; }
+        const ageBefore = this.lastHeardAge;
+        if (this.hear(player)) { this.heardCount++; this.transition('HEAR', this.predictiveTarget(player, 3.4 * speedMul)); break; }
         const wp = this.city.waypoints[this.wpi % this.city.waypoints.length];
-        if (this.walkToward(wp.x, wp.z, 1.8 * speedMul, dt)) { this.timer += dt; if (this.timer > 1.2) { this.wpi++; this.timer = 0; } }
+        if (this.walkToward(wp.x, wp.z, 1.8 * speedMul, dt)) { this.timer += dt; if (this.timer > 1.2) { this._advancePatrol(); this.timer = 0; } }
         break;
       }
       case 'INVESTIGATE': {
         if (sees) { this.transition('SEE'); break; }
+        const ageBefore = this.lastHeardAge;
+        if (this.hear(player)) {
+          // Re-hearing: refresh lead target. Count only after >2.0s silence;
+          // reset the arrival dwell only on such a distinct re-hearing, so
+          // continuous hearing cannot stall the dwell forever.
+          if (ageBefore > 2.0) { this.heardCount++; this.timer = 0; }
+          this.target = this.predictiveTarget(player, 3.4 * speedMul);
+        }
+        if (!this.target) this.target = { x: player.x, z: player.z };
         if (this.walkToward(this.target.x, this.target.z, 3.4 * speedMul, dt)) {
           this.timer += dt; if (this.timer > 1.5) this.transition('ARRIVED');
         }
@@ -139,6 +200,9 @@ export class Hunter {
       }
       case 'SEARCH': {
         if (sees) { this.transition('SEE'); break; }
+        const ageBefore = this.lastHeardAge;
+        if (this.hear(player)) { this.heardCount++; this.transition('HEAR', this.predictiveTarget(player, 3.4 * speedMul)); break; }
+        if (!this.target) this.target = { x: this.lastKnown.x, z: this.lastKnown.z };
         if (this.walkToward(this.target.x, this.target.z, 2.6 * speedMul, dt)) {
           this.timer += dt; if (this.timer > 3) this.transition('ARRIVED');
         }

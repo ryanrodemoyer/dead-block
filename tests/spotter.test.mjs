@@ -123,4 +123,15 @@ t('restart resets spotters cleanly', () => {
   assert.deepEqual(g.spotters.map((x) => ({ x: x.x, z: x.z })), before);
   assert.equal(g.extractionUnlocked, false);
 });
+t('gen-27 Clerk ping during HUNT bumps stare and keeps HUNT (receiveReport)', () => {
+  const g = mkGame(); const s = g.spotters[0]; faceNorth(s); idlePlayer(g);
+  g.setPlayerPose(-36, 26, 0);
+  g.setHunterState('HUNT', -36, 34); // 8m away, clear LOS: stays in HUNT, stare stays 0
+  let steps = 0; while (s.state !== 'REPORT' && steps++ < 20) g.step(0.1, {});
+  assert.equal(s.state, 'REPORT');
+  assert.equal(g.hunter.state, 'HUNT', `ping must not reset state, got ${g.hunter.state}`);
+  assert.ok(Math.abs(g.hunter.stare - 0.35) < 1e-9, `stare bump expected, got ${g.hunter.stare}`);
+  assert.deepEqual(g.hunter.lastKnown, { x: -36, z: 26 });
+  assert.equal(g.lastEvent, 'spotter_ping');
+});
 console.log(`PASS ${n}/${n}`);
