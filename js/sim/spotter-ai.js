@@ -22,9 +22,9 @@ export const SPOTTER_DECOY_RADIUS = 35;
 // RESET (force back to PATROL from any state).
 export const SPOTTER_SM = Object.freeze({
   PATROL: Object.freeze({ SEE: 'LOCKING', DECOY: 'INVESTIGATE', RESET: 'PATROL' }),
-  LOCKING: Object.freeze({ LOST: 'PATROL', REPORT: 'REPORT', RESET: 'PATROL' }),
-  REPORT: Object.freeze({ DONE: 'COOLDOWN', RESET: 'PATROL' }),
-  COOLDOWN: Object.freeze({ DONE: 'PATROL', RESET: 'PATROL' }),
+  LOCKING: Object.freeze({ LOST: 'PATROL', REPORT: 'REPORT', DECOY: 'INVESTIGATE', RESET: 'PATROL' }),
+  REPORT: Object.freeze({ DONE: 'COOLDOWN', DECOY: 'INVESTIGATE', RESET: 'PATROL' }),
+  COOLDOWN: Object.freeze({ DONE: 'PATROL', DECOY: 'INVESTIGATE', RESET: 'PATROL' }),
   INVESTIGATE: Object.freeze({ SEE: 'LOCKING', ARRIVED: 'PATROL', RESET: 'PATROL' }),
 });
 export class Spotter {

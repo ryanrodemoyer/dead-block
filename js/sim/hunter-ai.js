@@ -27,10 +27,12 @@ export const HUNTER_SM = Object.freeze({
   STALK: Object.freeze({
     LOST: 'SEARCH',
     STARE: 'HUNT',
+    INVESTIGATE: 'INVESTIGATE',
     RESET: 'PATROL',
   }),
   HUNT: Object.freeze({
     LOST: 'SEARCH',
+    INVESTIGATE: 'INVESTIGATE',
     RESET: 'PATROL',
   }),
   SEARCH: Object.freeze({
@@ -47,7 +49,7 @@ export class Hunter {
     this.state = 'PATROL'; this.wpi = wpi; this.timer = 0; this.stare = 0;
     this.lastKnown = { x, z }; this.target = null; this.noiseSpike = 0;
     this.heardCount = 0; this.lastHeardAge = Infinity;
-    this.lostTimer = 0; this.searchPass = 0;
+    this.lostTimer = 0; this.searchPass = 0; this.decoyCooldown = 0;
   }
   reset(x = -90, z = -90, wpi = 0) {
     this.x = x; this.z = z;
@@ -55,7 +57,7 @@ export class Hunter {
     this.yaw = 0; this.wpi = wpi; this.target = null;
     this.lastKnown = { x, z }; this.noiseSpike = 0;
     this.heardCount = 0; this.lastHeardAge = Infinity;
-    this.lostTimer = 0; this.searchPass = 0;
+    this.lostTimer = 0; this.searchPass = 0; this.decoyCooldown = 0;
   }
   // Single entry point for all state changes. Unknown / inapplicable
   // events are no-ops (return false, leaving state/timer/stare/target
@@ -95,6 +97,16 @@ export class Hunter {
   investigateAt(x, z) {
     this.transition('INVESTIGATE', { x, z });
     return this.state === 'INVESTIGATE';
+  }
+  // Emergency bottle distraction: during STALK/HUNT, shatter < 4m away or
+  // within decoyCooldown is ignored. Accepted shatters preserve lastKnown.
+  distractAt(x, z) {
+    if (this.state === 'STALK' || this.state === 'HUNT') {
+      if (dist(this.x, this.z, x, z) < 4.0 || this.decoyCooldown > 0) return false;
+      this.decoyCooldown = 2.0;
+      return this.transition('INVESTIGATE', { x, z });
+    }
+    return this.investigateAt(x, z);
   }
   receiveReport(x, z) {
     if (this.state === 'STALK' || this.state === 'HUNT') {
@@ -157,6 +169,7 @@ export class Hunter {
     return false;
   }
   update(dt, player, phase = 0, finale = false) {
+    if (this.decoyCooldown > 0) this.decoyCooldown = Math.max(0, this.decoyCooldown - dt);
     this.lastHeardAge += dt; // Infinity + dt stays Infinity
     if (this.noiseSpike > 0) this.noiseSpike -= dt;
     const d = dist(this.x, this.z, player.x, player.z);

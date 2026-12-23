@@ -204,6 +204,8 @@ t('restart: relay/gasp noiseSpike, STALK/HUNT, breath hold and bottle throw all 
   assert.equal(g.hunter.lastHeardAge, Infinity);
   assert.equal(g.hunter.lostTimer, 0);
   assert.equal(g.hunter.searchPass, 0);
+  assert.equal(g.hunter.decoyCooldown, 0);
+  assert.equal(g.player.gaspPenalty, 0);
   assert.equal(g.player.vx, 0); assert.equal(g.player.vz, 0);
   assert.deepEqual(g.hunter.lastKnown, { x: g.city.hunterSpawn.x, z: g.city.hunterSpawn.z });
 
@@ -412,6 +414,49 @@ t('gen-28 snapshot().hunter.lostTimer exposes active grace timer', () => {
   assert.ok(g.hunter.lostTimer > 0);
   assert.equal(g.snapshot().hunter.lostTimer, +g.hunter.lostTimer.toFixed(2));
   assert.ok(g.snapshot().hunter.lostTimer > 0);
+});
+
+// gen-29: emergency bottle distraction during HUNT.
+t('gen-29 bottle shatter during HUNT (>=4m) distracts to INVESTIGATE, preserves lastKnown, then PATROL', () => {
+  const g = mkGame();
+  g.setPlayerPose(0, 100, 0);
+  g.setHunterState('HUNT', 0, 80);
+  g.hunter.lastKnown = { x: 123, z: 45 };
+  assert.ok(g.throwDecoy());
+  g.setPlayerPose(110, 110, 0); // out of sight while bottle flies
+  let guard = 0; while (g.bottles.length && guard++ < 20) g.step(0.1, {});
+  assert.equal(g.bottles.length, 0); assert.ok(g.lastShatter);
+  assert.ok(Math.hypot(g.lastShatter.x - 0, g.lastShatter.z - 80) >= 4, `shatter ${JSON.stringify(g.lastShatter)} too close to Hunter`);
+  assert.equal(g.hunter.state, 'INVESTIGATE');
+  assert.deepEqual(g.hunter.target, { x: g.lastShatter.x, z: g.lastShatter.z });
+  assert.deepEqual(g.hunter.lastKnown, { x: 123, z: 45 }, 'distraction must not erase memory');
+  assert.ok(Math.abs(g.hunter.decoyCooldown - 1.9) < 1e-9, `decoyCooldown=${g.hunter.decoyCooldown} (2.0 armed, one 0.1s update tick elapsed)`);
+  guard = 0; while (g.hunter.state !== 'PATROL' && guard++ < 100) g.step(0.1, {});
+  assert.equal(g.hunter.state, 'PATROL', `stuck in ${g.hunter.state}`);
+});
+
+t('gen-29 point-blank shatter (<4m) and rapid-fire second shatter (<2s cooldown) during HUNT are ignored', () => {
+  // Point-blank via a real bottle: Hunter parked on its lastKnown, ~2m from the landing.
+  const g = mkGame();
+  g.setPlayerPose(0, 100, 0);
+  g.setHunterState('HUNT', 2, 93);
+  g.hunter.lastKnown = { x: 2, z: 93 };
+  assert.ok(g.throwDecoy());
+  g.setPlayerPose(110, 110, 0);
+  let guard = 0; while (g.bottles.length && guard++ < 20) g.step(0.1, {});
+  assert.equal(g.bottles.length, 0); assert.ok(g.lastShatter);
+  assert.ok(Math.hypot(g.lastShatter.x - 2, g.lastShatter.z - 93) < 4, `shatter ${JSON.stringify(g.lastShatter)} not point-blank`);
+  assert.equal(g.hunter.state, 'HUNT', 'point-blank shatter should not distract');
+  assert.equal(g.hunter.decoyCooldown, 0);
+  // Rapid-fire: an accepted distraction arms the 2s cooldown; a second shatter
+  // during HUNT inside the window is ignored (cooldown only ticks in update()).
+  const g2 = mkGame(); const h = g2.hunter;
+  h.state = 'HUNT'; h.x = 0; h.z = 0; h.lastKnown = { x: 9, z: 9 };
+  assert.equal(h.distractAt(10, 0), true); assert.equal(h.state, 'INVESTIGATE'); assert.equal(h.decoyCooldown, 2.0);
+  h.state = 'HUNT'; h.x = 0; h.z = 0; // re-enter chase before cooldown expires
+  assert.equal(h.distractAt(10, 0), false);
+  assert.equal(h.state, 'HUNT'); assert.equal(h.decoyCooldown, 2.0);
+  assert.deepEqual(h.lastKnown, { x: 9, z: 9 });
 });
 
 const failed = results.filter((r) => !r.ok);

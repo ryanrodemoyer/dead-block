@@ -189,6 +189,19 @@ t('hold breath: noise x0.15, detection shrink, gasp + hysteresis', () => {
   let guard = 0; while (!g.player.breathExhausted && guard++ < 50) g.step(0.1, { holdBreath: true });
   assert.equal(g.player.breath, 0); assert.equal(g.player.breathExhausted, true); assert.equal(g.player.holdingBreath, false);
   assert.equal(g.stats.gasps, 1); assert.equal(g.lastEvent, 'gasp'); assert.ok(g.player.noiseSpike >= 0);
+  // Honest breath: gasp costs 20 stamina (100 -> 80, regen clamped first) and sets a 1.2s penalty.
+  assert.ok(Math.abs(g.player.stamina - 80) < 1e-9, `stamina after gasp=${g.player.stamina}`);
+  assert.ok(Math.abs(g.player.gaspPenalty - 1.2) < 1e-9, `gaspPenalty=${g.player.gaspPenalty}`);
+  // While winded, sprinting is blocked (walk speed, not sprint).
+  const zBefore = g.player.z;
+  g.step(0.1, { forward: true, sprint: true });
+  assert.equal(g.player.sprinting, false, 'sprinted while gaspPenalty > 0');
+  assert.ok(Math.abs(Math.abs((g.player.z - zBefore) / 0.1) - 3.3) < 0.01, `winded speed=${(g.player.z - zBefore) / 0.1}`);
+  // Penalty clears after 1.2s, then sprinting works again.
+  for (let i = 0; i < 11; i++) g.step(0.1, {}); // 1.1s left after the blocked-sprint step
+  assert.ok(g.player.gaspPenalty <= 1e-9, `gaspPenalty after 1.2s=${g.player.gaspPenalty}`);
+  g.step(0.1, { forward: true, sprint: true }); assert.equal(g.player.sprinting, true);
+  g.player.breath = 0; g.player.breathExhausted = true; // re-arm hysteresis check independently of regen above
   // Exhausted persists until breath >= 35, even if Space held.
   for (let i = 0; i < 5; i++) g.step(0.1, { holdBreath: true }); assert.equal(g.player.breathExhausted, true);
   for (let i = 0; i < 20; i++) g.step(0.1, {}); assert.equal(g.player.breathExhausted, false);

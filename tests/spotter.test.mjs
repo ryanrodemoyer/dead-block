@@ -134,4 +134,26 @@ t('gen-27 Clerk ping during HUNT bumps stare and keeps HUNT (receiveReport)', ()
   assert.deepEqual(g.hunter.lastKnown, { x: -36, z: 26 });
   assert.equal(g.lastEvent, 'spotter_ping');
 });
+t('gen-29 bottle shatter interrupts LOCKING / REPORT / COOLDOWN into INVESTIGATE', () => {
+  assert.equal(SPOTTER_SM.LOCKING.DECOY, 'INVESTIGATE');
+  assert.equal(SPOTTER_SM.REPORT.DECOY, 'INVESTIGATE');
+  assert.equal(SPOTTER_SM.COOLDOWN.DECOY, 'INVESTIGATE');
+  // Bottle integration from LOCKING: lock, then shatter within 35m.
+  const g = mkGame(); parkHunter(g); const s = g.spotters[0]; faceNorth(s); idlePlayer(g);
+  g.setPlayerPose(-36, 26, 0);
+  g.step(0.1, {}); assert.equal(s.state, 'LOCKING');
+  g.setPlayerPose(-36, 30, 0); // 6m ahead: bottle lands ~(-36,22), within 35m of the Clerk
+  assert.ok(g.throwDecoy());
+  g.setPlayerPose(110, 110, 0); // out of the cone so INVESTIGATE is not re-seen into LOCKING
+  let guard = 0; while (g.bottles.length && guard++ < 20) g.step(0.1, {});
+  assert.equal(g.bottles.length, 0); assert.ok(g.lastShatter);
+  assert.equal(s.state, 'INVESTIGATE', `expected INVESTIGATE, got ${s.state}`);
+  assert.deepEqual(s.target, { x: g.lastShatter.x, z: g.lastShatter.z });
+  // Direct decoy entry from REPORT and COOLDOWN (game-state shatter loop uses investigateAt).
+  for (const from of ['REPORT', 'COOLDOWN']) {
+    const gg = mkGame(); const ss = gg.spotters[0]; ss.active = true; ss.state = from;
+    assert.equal(ss.investigateAt(10, 20), true, `${from} should decoy to INVESTIGATE`);
+    assert.equal(ss.state, 'INVESTIGATE'); assert.deepEqual(ss.target, { x: 10, z: 20 });
+  }
+});
 console.log(`PASS ${n}/${n}`);

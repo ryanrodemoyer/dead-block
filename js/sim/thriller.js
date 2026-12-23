@@ -25,6 +25,9 @@ export function updateBreath(g, dt, wantHold) {
       p.breathExhausted = true; p.holdingBreath = false;
       p.noiseSpike = 1.4; g.hunter.noiseSpike = 1.4;
       g.stats.gasps++; g.lastEvent = 'gasp';
+      p.stamina = Math.max(0, p.stamina - 20);
+      if (p.stamina <= 0) p.exhausted = true;
+      p.gaspPenalty = 1.2;
     }
   } else {
     p.holdingBreath = false;
@@ -57,7 +60,7 @@ export function updateBottles(g, dt) {
     if (b.timer <= 0) {
       g.bottles.splice(i, 1);
       g.lastShatter = { x: b.x, z: b.z, timer: 1.2 };
-      g.hunter.investigateAt(b.x, b.z);
+      g.hunter.distractAt(b.x, b.z);
       g.lastEvent = 'shatter';
     }
   }

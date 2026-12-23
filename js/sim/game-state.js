@@ -14,7 +14,7 @@ export class Game {
   }
   reset() {
     this.state = 'title'; this.time = 0;
-    this.player = { x: SPAWN.x, z: SPAWN.z, yaw: SPAWN.yaw, pitch: 0, stamina: 100, crouch: false, flashlight: false, hidden: false, noise: 0, dread: 0, bpm: 62, bpmSmooth: 62, exhausted: false, sprinting: false, moving: false, vx: 0, vz: 0, noiseSpike: 0, breath: 100, holdingBreath: false, breathExhausted: false, decoys: 3 };
+    this.player = { x: SPAWN.x, z: SPAWN.z, yaw: SPAWN.yaw, pitch: 0, stamina: 100, crouch: false, flashlight: false, hidden: false, noise: 0, dread: 0, bpm: 62, bpmSmooth: 62, exhausted: false, sprinting: false, moving: false, vx: 0, vz: 0, noiseSpike: 0, breath: 100, holdingBreath: false, breathExhausted: false, decoys: 3, gaspPenalty: 0 };
     const hs = this.city.hunterSpawn || { x: -108, z: -108 };
     this.hunter = new Hunter(this.city, hs.x, hs.z, this.city.hunterStartWpi || 0); // seeded spawn / first patrol waypoint
     this.npcs = createNpcs(this.city);
@@ -135,7 +135,8 @@ export class Game {
     const fwd = { x: Math.sin(p.yaw), z: -Math.cos(p.yaw) };
     const right = { x: Math.cos(p.yaw), z: Math.sin(p.yaw) };
     if (p.exhausted && p.stamina >= 25) p.exhausted = false;
-    const sprinting = !!input.sprint && !p.crouch && !p.exhausted && p.stamina > 0;
+    if (p.gaspPenalty > 0) p.gaspPenalty = Math.max(0, p.gaspPenalty - dt);
+    const sprinting = !!input.sprint && !p.crouch && !p.exhausted && p.gaspPenalty <= 0 && p.stamina > 0;
     p.sprinting = sprinting;
     if (sprinting) this.stats.sprintTime += dt;
     const prevX = p.x, prevZ = p.z;
@@ -174,10 +175,11 @@ export class Game {
     updateTuning(this, dt, wantTune);
     if (p.noiseSpike > 0) { p.noise = 1; p.noiseSpike -= dt; }
     updateBottles(this, dt);
-    // Decoy shatter pulls nearby PATROL spotters to INVESTIGATE (lens turns away).
+    // Decoy shatter pulls nearby active spotters to INVESTIGATE (lens turns away),
+    // interrupting LOCKING / REPORT / COOLDOWN as well as PATROL.
     if (this.lastShatter && this.lastShatter !== this._shatterSeen) {
       this._shatterSeen = this.lastShatter;
-      for (const s of this.spotters) if (s.active && s.state === 'PATROL' && Math.hypot(s.x - this.lastShatter.x, s.z - this.lastShatter.z) <= SPOTTER_DECOY_RADIUS) s.investigateAt(this.lastShatter.x, this.lastShatter.z);
+      for (const s of this.spotters) if (s.active && Math.hypot(s.x - this.lastShatter.x, s.z - this.lastShatter.z) <= SPOTTER_DECOY_RADIUS) s.investigateAt(this.lastShatter.x, this.lastShatter.z);
     }
     const hunterStateBefore = this.hunter.state;
     const d = this.hunter.update(dt, p, this.phase, this.extractionUnlocked);

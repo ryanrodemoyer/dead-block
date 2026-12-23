@@ -35,7 +35,7 @@ export class UI {
       prompt: $('prompt'), dialogue: $('dialogue'), speaker: $('speaker'), line: $('line'), message: $('message'),
       gateCountdown: $('gateCountdown'), vignette: $('vignette'), title: $('title'),
       end: $('end'), endTitle: $('endTitle'), endText: $('endText'), pause: $('pause'), tuning: $('tuning'),
-      tuningFill: $('tuningFill'), tuningPct: $('tuningPct'), breathBar: $('breathBar'), breathFill: $('breathFill'),
+      tuningFill: $('tuningFill'), tuningPct: $('tuningPct'), breathBar: $('breathBar'), breathFill: $('breathFill'), stats: $('stats'),
       bpmValue: $('bpmValue'), bpmIcon: $('bpmIcon'), breathIcon: $('breathIcon'), radio: $('radioBanner'), audit: $('audit') }; this._noiseKey = null;
   }
   audit(game) {
@@ -107,8 +107,12 @@ export class UI {
     const tun = game.tuning;
     if (playing && tun?.active) { e.tuning.style.visibility = 'visible'; e.tuningFill.style.width = `${Math.round(tun.progress * 100)}%`; e.tuningPct.textContent = `${Math.round(tun.progress * 100)}%`; e.tuning.classList.toggle('hot', (game.tuneLevel || 0) > 0.6); }
     else e.tuning.style.visibility = 'hidden';
-    // Breath meter under BPM/stamina.
-    const showBreath = playing && (p.holdingBreath || p.breath < 99 || p.breathExhausted);
+    // Breath meter under BPM/stamina. Winded (gaspPenalty) reuses the breath
+    // bar's low-breath styling via .winded — no extra floating text.
+    const winded = (p.gaspPenalty || 0) > 0;
+    if (e.stats) e.stats.classList.toggle('winded', winded);
+    if (e.breathBar) e.breathBar.classList.toggle('winded', winded);
+    const showBreath = playing && (p.holdingBreath || p.breath < 99 || p.breathExhausted || winded);
     e.breathBar.style.display = showBreath ? 'flex' : 'none';
     if (showBreath) { e.breathFill.style.width = `${Math.round(p.breath)}%`; e.breathBar.setAttribute('aria-label', p.breathExhausted ? 'Breath exhausted' : p.holdingBreath ? 'Breath holding' : 'Breath'); e.breathBar.classList.toggle('holding', p.holdingBreath && !p.breathExhausted); e.breathBar.classList.toggle('exhausted', p.breathExhausted); }
     // Radio transcript banner.
