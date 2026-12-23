@@ -47,6 +47,7 @@ export class Hunter {
     this.state = 'PATROL'; this.wpi = wpi; this.timer = 0; this.stare = 0;
     this.lastKnown = { x, z }; this.target = null; this.noiseSpike = 0;
     this.heardCount = 0; this.lastHeardAge = Infinity;
+    this.lostTimer = 0; this.searchPass = 0;
   }
   reset(x = -90, z = -90, wpi = 0) {
     this.x = x; this.z = z;
@@ -54,6 +55,7 @@ export class Hunter {
     this.yaw = 0; this.wpi = wpi; this.target = null;
     this.lastKnown = { x, z }; this.noiseSpike = 0;
     this.heardCount = 0; this.lastHeardAge = Infinity;
+    this.lostTimer = 0; this.searchPass = 0;
   }
   // Single entry point for all state changes. Unknown / inapplicable
   // events are no-ops (return false, leaving state/timer/stare/target
@@ -65,6 +67,8 @@ export class Hunter {
     this.state = next;
     this.timer = 0;
     this.stare = 0;
+    this.lostTimer = 0;
+    this.searchPass = 0;
     if (target) this.target = target;
     return true;
   }
@@ -186,15 +190,29 @@ export class Hunter {
         break;
       }
       case 'STALK': {
+        if (!sees) {
+          this.lostTimer += dt;
+          const grace = (player.crouch && player.hidden && !player.moving) ? 1.2 : 2.5;
+          if (this.lostTimer >= grace) this.transition('LOST', { x: this.lastKnown.x, z: this.lastKnown.z });
+          else this.walkToward(this.lastKnown.x, this.lastKnown.z, 2.2 * speedMul, dt);
+          break;
+        }
+        this.lostTimer = 0;
         this.faceToward(player.x, player.z);
         this.stare += dt;
-        if (!sees) { this.transition('LOST', { x: this.lastKnown.x, z: this.lastKnown.z }); break; }
         if (this.stare > 0.9) this.transition('STARE');
         else this.walkToward(player.x, player.z, 0.7 * speedMul, dt);
         break;
       }
       case 'HUNT': {
-        if (!sees) { this.transition('LOST', { x: this.lastKnown.x, z: this.lastKnown.z }); break; }
+        if (!sees) {
+          this.lostTimer += dt;
+          const grace = (player.crouch && player.hidden && !player.moving) ? 1.2 : 2.5;
+          if (this.lostTimer >= grace) this.transition('LOST', { x: this.lastKnown.x, z: this.lastKnown.z });
+          else this.walkToward(this.lastKnown.x, this.lastKnown.z, 4.6 * 0.9 * (finale ? 1.12 : 1), dt);
+          break;
+        }
+        this.lostTimer = 0;
         this.walkToward(player.x, player.z, 4.6 * (finale ? 1.12 : 1), dt);
         break;
       }
@@ -204,7 +222,20 @@ export class Hunter {
         if (this.hear(player)) { this.heardCount++; this.transition('HEAR', this.predictiveTarget(player, 3.4 * speedMul)); break; }
         if (!this.target) this.target = { x: this.lastKnown.x, z: this.lastKnown.z };
         if (this.walkToward(this.target.x, this.target.z, 2.6 * speedMul, dt)) {
-          this.timer += dt; if (this.timer > 3) this.transition('ARRIVED');
+          this.timer += dt;
+          if (this.timer > 1.5) {
+            if (this.searchPass === 0) {
+              // Ring sweep: ~6 m perpendicular to current yaw around lastKnown.
+              const px = Math.cos(this.yaw), pz = Math.sin(this.yaw);
+              let sx = this.lastKnown.x + px * 6, sz = this.lastKnown.z + pz * 6;
+              const b = this.city.bounds;
+              if (b) { sx = Math.max(b.minX + 1.0, Math.min(b.maxX - 1.0, sx)); sz = Math.max(b.minZ + 1.0, Math.min(b.maxZ - 1.0, sz)); }
+              if (dist(sx, sz, this.lastKnown.x, this.lastKnown.z) < 1.0) { sx = this.lastKnown.x - px * 6; sz = this.lastKnown.z - pz * 6; if (b) { sx = Math.max(b.minX + 1.0, Math.min(b.maxX - 1.0, sx)); sz = Math.max(b.minZ + 1.0, Math.min(b.maxZ - 1.0, sz)); } }
+              this.target = { x: sx, z: sz }; this.searchPass = 1; this.timer = 0;
+            } else {
+              this.transition('ARRIVED');
+            }
+          }
         }
         break;
       }

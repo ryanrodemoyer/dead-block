@@ -35,7 +35,7 @@ export class Game {
   }
   setHunterState(state, x, z) {
     this.hunter.x = x; this.hunter.z = z; this.hunter.state = state;
-    this.hunter.timer = 0; this.hunter.stare = 0;
+    this.hunter.timer = 0; this.hunter.stare = 0; this.hunter.lostTimer = 0; this.hunter.searchPass = 0;
     if (state === 'HUNT' || state === 'STALK') this.hunter.faceToward(this.player.x, this.player.z);
     if (state === 'SEARCH' || state === 'INVESTIGATE') this.hunter.target = { x: this.player.x, z: this.player.z };
   }
@@ -201,7 +201,7 @@ export class Game {
     if (p.bpmSmooth === undefined) p.bpmSmooth = p.bpm;
     p.bpmSmooth += (targetBpm - p.bpmSmooth) * (1 - Math.exp(-8 * dt));
     p.bpm = Math.round(p.bpmSmooth);
-    if (d < 1.2 && (this.hunter.state === 'HUNT' || this.hunter.state === 'STALK')) { this.state = 'captured'; this.activeDialogue = null; this.activeDialogueNpc = null; }
+    if (d < 1.2 && (this.hunter.state === 'HUNT' || this.hunter.state === 'STALK') && this.hunter.lostTimer === 0) { this.state = 'captured'; this.activeDialogue = null; this.activeDialogueNpc = null; }
     return p;
   }
   snapshot() {
@@ -211,7 +211,7 @@ export class Game {
       stats: { ...this.stats }, radioTranscript: this.radioTranscript,
       compass: compassData(this), bottles: this.bottles.map((b) => ({ ...b })), lastShatter: this.lastShatter,
       player: { ...p },
-      hunter: { state: this.hunter.state, x: this.hunter.x, z: this.hunter.z, dist: d, hasLOS: hasLOS(this.hunter.x, this.hunter.z, p.x, p.z, this.city.colliders) },
+      hunter: { state: this.hunter.state, x: this.hunter.x, z: this.hunter.z, dist: d, lostTimer: +this.hunter.lostTimer.toFixed(2), hasLOS: hasLOS(this.hunter.x, this.hunter.z, p.x, p.z, this.city.colliders) },
       npcs: this.npcs.map((n) => ({ id: n.id, name: n.name, x: n.x, z: n.z, behavior: n.behavior })),
       spotters: this.spotters.map((s) => ({ id: s.id, x: s.x, z: s.z, yaw: s.yaw, state: s.state, active: s.active, lockProgress: s.lockProgress, cooldown: s.cooldown, lastPing: s.lastPing ? { ...s.lastPing } : null })),
       relays: this.city.relays.map((r) => ({ id: r.id, x: r.x, z: r.z, active: r.active, progress: r.progress || 0 })),

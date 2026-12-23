@@ -62,11 +62,15 @@ t('Hunter STALK -> HUNT after stare', () => {
   const g = mkGame(); g.setPlayerPose(0, 90, 0); g.setHunterState('STALK', 0, 80); g.hunter.stare = 0.95;
   g.step(0.1, {}); assert.equal(g.hunter.state, 'HUNT');
 });
-t('Hunter HUNT -> SEARCH when LOS broken', () => {
+t('Hunter HUNT -> SEARCH when LOS broken (after grace)', () => {
   const g = mkGame(); // wall a building between hunter and player
   const b = g.city.buildings[0]; g.setPlayerPose(b.x, b.z + 8, 0); g.setHunterState('HUNT', b.x, b.z - 8);
   assert.equal(hasLOS(g.hunter.x, g.hunter.z, g.player.x, g.player.z, g.city.colliders), false);
-  g.step(0.1, {}); assert.equal(g.hunter.state, 'SEARCH');
+  g.step(0.1, {}); assert.equal(g.hunter.state, 'HUNT'); assert.ok(g.hunter.lostTimer > 0, `lostTimer=${g.hunter.lostTimer}`);
+  let guard = 0; while (g.hunter.state === 'HUNT' && guard++ < 40) g.step(0.1, {});
+  assert.equal(g.hunter.state, 'SEARCH');
+  assert.deepEqual(g.hunter.target, { ...g.hunter.lastKnown });
+  assert.equal(g.hunter.lostTimer, 0);
 });
 t('flashlight extends detection, crouch/hiding shrink it', () => {
   const g = mkGame(); const h = new Hunter(g.city, 0, 0);

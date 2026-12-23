@@ -129,10 +129,22 @@ export class Radar {
     // --- Auditor fuzzy cloud (last-seen, pulsing) ---
     if (danger && this._last) {
       const q = this._proj(this._last.x - p.x, this._last.z - p.z, p.yaw, R);
-      const rad = R * 0.22 + Math.sin(t * 3) * 3;
+      const lostTimer = typeof h.lostTimer === 'number' ? h.lostTimer : 0;
+      const inGrace = lostTimer > 0;
+      const rad = R * 0.22 + Math.sin(inGrace ? t * 9 : t * 3) * (inGrace ? 4 : 3);
       const g = ctx.createRadialGradient(cx + q.x, cy + q.y, 0, cx + q.x, cy + q.y, rad);
       g.addColorStop(0, 'rgba(255,74,58,0.85)'); g.addColorStop(0.55, 'rgba(255,74,58,0.38)'); g.addColorStop(1, 'rgba(255,40,20,0)');
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx + q.x, cy + q.y, rad, 0, TAU); ctx.fill();
+      if (inGrace) {
+        // Pursuit-memory telegraph: faint amber-crimson halo ring sweeping around the cloud.
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255,140,40,0.28)'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(cx + q.x, cy + q.y, rad + 6, 0, TAU); ctx.stroke();
+        const sweepA = norm(t * 2.4);
+        ctx.strokeStyle = 'rgba(255,120,30,0.65)'; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(cx + q.x, cy + q.y, rad + 6, sweepA, sweepA + Math.PI * 1.2); ctx.stroke();
+        ctx.restore();
+      }
     }
     // --- North marker on rim ---
     const nq = this._proj(0, -1, p.yaw, R);

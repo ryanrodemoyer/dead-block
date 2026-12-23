@@ -85,23 +85,31 @@ t('Hunter: STALK -> HUNT after sustained stare (natural, no stare preset)', () =
   assert.equal(g.state, 'playing', 'player should not have been captured en route');
 });
 
-t('Hunter: HUNT -> SEARCH when line of sight is broken', () => {
+t('Hunter: HUNT -> SEARCH when line of sight is broken (after grace)', () => {
   const g = mkGame();
   const b = g.city.buildings[0];
   g.setPlayerPose(b.x, b.z + 8, 0);
   g.setHunterState('HUNT', b.x, b.z - 8);
   assert.equal(hasLOS(g.hunter.x, g.hunter.z, g.player.x, g.player.z, g.city.colliders), false);
   g.step(0.1, {});
+  assert.equal(g.hunter.state, 'HUNT'); assert.ok(g.hunter.lostTimer > 0, `lostTimer=${g.hunter.lostTimer}`);
+  let guard = 0; while (g.hunter.state === 'HUNT' && guard++ < 40) g.step(0.1, {});
   assert.equal(g.hunter.state, 'SEARCH');
+  assert.deepEqual(g.hunter.target, { ...g.hunter.lastKnown });
+  assert.equal(g.hunter.lostTimer, 0);
 });
 
-t('Hunter: STALK -> SEARCH when line of sight is broken', () => {
+t('Hunter: STALK -> SEARCH when line of sight is broken (after grace)', () => {
   const g = mkGame();
   const b = g.city.buildings[0];
   g.setPlayerPose(b.x, b.z + 8, 0);
   g.setHunterState('STALK', b.x, b.z - 8);
   g.step(0.1, {});
+  assert.equal(g.hunter.state, 'STALK'); assert.ok(g.hunter.lostTimer > 0, `lostTimer=${g.hunter.lostTimer}`);
+  let guard = 0; while (g.hunter.state === 'STALK' && guard++ < 40) g.step(0.1, {});
   assert.equal(g.hunter.state, 'SEARCH');
+  assert.deepEqual(g.hunter.target, { ...g.hunter.lastKnown });
+  assert.equal(g.hunter.lostTimer, 0);
 });
 
 t('Hunter: all 5 states observed across one scripted run', () => {
@@ -116,7 +124,8 @@ t('Hunter: all 5 states observed across one scripted run', () => {
   seen.add(g.hunter.state);
   const b = g.city.buildings[0];
   g.setPlayerPose(b.x, b.z + 8, 0); g.setHunterState('HUNT', b.x, b.z - 8);
-  g.step(0.1, {}); seen.add(g.hunter.state);
+  let graceGuard = 0; while (g.hunter.state === 'HUNT' && graceGuard++ < 40) g.step(0.1, {});
+  seen.add(g.hunter.state);
   assert.deepEqual([...seen].sort(), ['HUNT', 'INVESTIGATE', 'PATROL', 'SEARCH', 'STALK']);
 });
 
@@ -193,6 +202,8 @@ t('restart: relay/gasp noiseSpike, STALK/HUNT, breath hold and bottle throw all 
   assert.equal(g.hunter.noiseSpike, 0);
   assert.equal(g.hunter.heardCount, 0);
   assert.equal(g.hunter.lastHeardAge, Infinity);
+  assert.equal(g.hunter.lostTimer, 0);
+  assert.equal(g.hunter.searchPass, 0);
   assert.equal(g.player.vx, 0); assert.equal(g.player.vz, 0);
   assert.deepEqual(g.hunter.lastKnown, { x: g.city.hunterSpawn.x, z: g.city.hunterSpawn.z });
 
@@ -342,6 +353,65 @@ t('gen-27 stamina regens 13/s stationary/crouched, 5/s walking upright', () => {
   g.player.stamina = 50; for (let i = 0; i < 10; i++) g.step(0.1, { forward: true, crouch: true });
   assert.ok(Math.abs(g.player.stamina - 63) < 1e-9, `crouched-moving ${g.player.stamina} != 63`);
   assert.ok(g.player.vz < 0, 'player velocity should reflect actual displacement');
+});
+
+// gen-28: pursuit-memory grace, SEARCH ring sweep, radar snapshot telegraph.
+t('gen-28 grace expires at ~2.5s -> SEARCH at lastKnown', () => {
+  const g = mkGame(); const b = g.city.buildings[0];
+  g.setPlayerPose(b.x, b.z + 8, 0); g.setHunterState('HUNT', b.x, b.z - 8);
+  g.hunter.lastKnown = { x: g.player.x, z: g.player.z };
+  let steps = 0; while (g.hunter.state === 'HUNT' && steps < 20) { g.step(0.25, {}); steps++; }
+  assert.equal(steps, 10, `expected 10 x 0.25s steps, got ${steps}`);
+  assert.equal(g.hunter.state, 'SEARCH');
+  assert.deepEqual(g.hunter.target, { x: b.x, z: b.z + 8 });
+  assert.equal(g.hunter.lostTimer, 0);
+});
+
+t('gen-28 crouched+hidden+stationary shortens grace to 1.2s', () => {
+  const g = mkGame(); g.city.colliders = [];
+  const h = new Hunter(g.city, 0, 0); h.state = 'HUNT'; h.lastKnown = { x: 20, z: 0 };
+  const player = { x: 20, z: 0, vx: 0, vz: 0, noise: 0, flashlight: false, crouch: true, hidden: true, holdingBreath: false, moving: false };
+  let steps = 0; while (h.state === 'HUNT' && steps < 10) { h.update(0.4, player); steps++; }
+  assert.equal(h.state, 'SEARCH');
+  assert.ok(steps * 0.4 <= 1.2 + 1e-9 && steps * 0.4 < 1.5, `grace took ${steps * 0.4}s`);
+});
+
+t('gen-28 capture never triggers during grace within 1.2m behind cover', () => {
+  const g = mkGame();
+  g.setPlayerPose(0, 1.1, 0); g.setHunterState('HUNT', 0, 0);
+  g.hunter.lastKnown = { x: 0, z: 1.1 };
+  g.city.colliders = [{ minX: -5, maxX: 5, minZ: 0.5, maxZ: 0.7, kind: 'building' }];
+  assert.equal(hasLOS(g.hunter.x, g.hunter.z, g.player.x, g.player.z, g.city.colliders), false);
+  g.step(0.1, {});
+  assert.ok(g.hunter.lostTimer > 0, `lostTimer=${g.hunter.lostTimer}`);
+  assert.equal(g.hunter.state, 'HUNT');
+  assert.equal(g.state, 'playing', 'capture fired during grace');
+});
+
+t('gen-28 SEARCH sweeps a second point around lastKnown before PATROL', () => {
+  const g = mkGame(); g.city.colliders = [];
+  const h = new Hunter(g.city, 0, 0); h.state = 'SEARCH'; h.lastKnown = { x: 0, z: 0 }; h.target = { x: 0, z: 0 };
+  const player = quietPlayer(110, 110);
+  let sawPass1 = false;
+  let guard = 0;
+  while (h.state === 'SEARCH' && guard++ < 100) {
+    h.update(0.1, player);
+    if (h.searchPass === 1) {
+      sawPass1 = true;
+      assert.ok(Math.abs(Math.hypot(h.target.x, h.target.z) - 6) < 1e-6, `sweep target ${JSON.stringify(h.target)} not ~6m`);
+    }
+  }
+  assert.ok(sawPass1, 'never entered sweep pass 1');
+  assert.equal(h.state, 'PATROL');
+});
+
+t('gen-28 snapshot().hunter.lostTimer exposes active grace timer', () => {
+  const g = mkGame(); const b = g.city.buildings[0];
+  g.setPlayerPose(b.x, b.z + 8, 0); g.setHunterState('HUNT', b.x, b.z - 8);
+  g.step(0.1, {});
+  assert.ok(g.hunter.lostTimer > 0);
+  assert.equal(g.snapshot().hunter.lostTimer, +g.hunter.lostTimer.toFixed(2));
+  assert.ok(g.snapshot().hunter.lostTimer > 0);
 });
 
 const failed = results.filter((r) => !r.ok);
