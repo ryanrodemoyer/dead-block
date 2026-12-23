@@ -4,6 +4,7 @@ import { AudioEngine } from './audio.js';
 import { UI } from './ui.js';
 const canvas = document.getElementById('gl');
 let game, renderer, audio, ui, errorCount = 0;
+let ai = null; // "Watch the AI" mode, loaded only when asked for (js/ai/watch.js)
 window.addEventListener('error', (e) => { errorCount++; console.error(e.message); });
 const params = new URLSearchParams(location.search);
 const isLocal = ['localhost', '127.0.0.1', ''].includes(location.hostname);
@@ -36,7 +37,7 @@ function releaseAllInputs() {
   syncTouchFromPointers();
 }
 function pressAction(t) {
-  if (!game || game.state !== 'playing') return;
+  if (!game || game.state !== 'playing' || ai?.on) return;
   if (t === 'crouch') game.setCrouch(!game.player.crouch);
   else if (t === 'flash') game.setFlashlight(!game.player.flashlight);
   else if (t === 'interact') game.interact();
@@ -76,14 +77,22 @@ try {
   game = new Game(SEED);
   renderer = new Renderer(canvas); renderer.build(game.city);
   audio = new AudioEngine();
-  ui = new UI({ start: () => { audio.unlock(); audio?.reset?.(); game.start(); }, restart: () => { audio?.reset?.(); game.restart(); }, resume: () => { if (game.state === 'paused') game.state = 'playing'; }, toggleMute: () => { audio.unlock(); return audio.toggleMute(); } });
+  ui = new UI({ start: () => { audio.unlock(); audio?.reset?.(); game.start(); }, restart: () => { audio?.reset?.(); game.restart(); }, watch: watchAI, resume: () => { if (game.state === 'paused') game.state = 'playing'; }, toggleMute: () => { audio.unlock(); return audio.toggleMute(); } });
 } catch (e) { errorCount++; console.error(e); }
+async function watchAI() {
+  audio.unlock(); // before any await, while the click still counts as a gesture
+  try { ai ??= await (await import('./ai/watch.js')).createWatcher(() => game); }
+  catch (e) { console.warn('Watch the AI could not load', e); return false; }
+  audio?.reset?.(); game.start(); ai.start(); return true;
+}
 function input() {
   return { forward: keys.has('KeyW') || keys.has('ArrowUp') || touch.fwd, back: keys.has('KeyS') || keys.has('ArrowDown') || touch.back,
     left: keys.has('KeyA') || touch.left, right: keys.has('KeyD') || touch.right, sprint: keys.has('ShiftLeft') || keys.has('ShiftRight') || touch.sprint, holdBreath: keys.has('Space') || touch.breath,
     turnLeft: keys.has('ArrowLeft') || keys.has('KeyJ'), turnRight: keys.has('ArrowRight') || keys.has('KeyL') };
 }
 addEventListener('keydown', (e) => {
+  if (e.target.closest?.('#aiPanel')) return;
+  if (ai?.on && ['KeyC', 'KeyF', 'KeyE', 'KeyG'].includes(e.code)) return; // the AI has the controls
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
   if (e.repeat) return; if (!game) return; keys.add(e.code);
   if (e.code === 'Escape') { if (game.state === 'playing') { game.state = 'paused'; releaseAllInputs(); } else if (game.state === 'paused') game.state = 'playing'; document.exitPointerLock?.(); }
@@ -95,10 +104,10 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
-canvas.addEventListener('click', () => { audio.unlock(); if (game.state === 'playing' && !locked) canvas.requestPointerLock?.(); });
+canvas.addEventListener('click', () => { audio.unlock(); if (game.state === 'playing' && !locked && !ai?.on) canvas.requestPointerLock?.(); });
 document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === canvas; });
 document.addEventListener('mousemove', (e) => {
-  if (locked && game.state === 'playing') { game.player.yaw += e.movementX * 0.0026; game.player.pitch = Math.max(-1.2, Math.min(1.2, game.player.pitch + e.movementY * 0.0022)); }
+  if (locked && game.state === 'playing' && !ai?.on) { game.player.yaw += e.movementX * 0.0026; game.player.pitch = Math.max(-1.2, Math.min(1.2, game.player.pitch + e.movementY * 0.0022)); }
 });
 // Look-drag: exactly one pointerId owns the drag. A second finger (e.g. on a
 // touch button) never overwrites lastX/lastY or ends the drag.
@@ -110,7 +119,7 @@ canvas.addEventListener('pointerdown', (e) => {
   try { canvas.setPointerCapture(e.pointerId); } catch {}
 });
 canvas.addEventListener('pointermove', (e) => {
-  if (e.pointerId !== lookPointerId || !game || game.state !== 'playing') return;
+  if (e.pointerId !== lookPointerId || !game || game.state !== 'playing' || ai?.on) return;
   game.player.yaw += (e.clientX - lastX) * 0.005;
   game.player.pitch = Math.max(-1.2, Math.min(1.2, game.player.pitch + (e.clientY - lastY) * 0.004));
   lastX = e.clientX; lastY = e.clientY;
@@ -139,7 +148,7 @@ function loop(now) {
     if (sprintBtn) { sprintBtn.setAttribute('aria-pressed', 'false'); sprintBtn.classList.remove('active'); }
     syncTouchFromPointers();
   }
-  if (game.state === 'playing' && !frozen) { const before = game.hunter.state; const t0 = performance.now(); game.step(dt, input()); lastStepMs = performance.now() - t0; if (game.hunter.state === 'HUNT' && before !== 'HUNT') audio.sting(); }
+  if (game.state === 'playing' && !frozen) { const before = game.hunter.state; const t0 = performance.now(); if (game.time === 0) game.aiAssisted = false; game.step(dt, ai?.on ? ai.input(game, dt) : input()); lastStepMs = performance.now() - t0; if (game.hunter.state === 'HUNT' && before !== 'HUNT') audio.sting(); }
   if (game.state === 'captured' && prevState !== 'captured') { audio.sting(); const f = document.getElementById('flash'); if (f) { f.style.opacity = '0.85'; setTimeout(() => { f.style.opacity = '0'; }, 120); } }
   prevState = game.state;
   const p = game.player;
@@ -151,9 +160,10 @@ function loop(now) {
   try { renderer.render(game, now / 1000, [p.x, eyeY, p.z]); } catch (e) { errorCount++; }
   p.pitch = pitchBefore;
   audio?.update(game, dt, now / 1000);
-  ui?.update(game);
+  ui?.update(game); ai?.update(game);
 }
 if (game) requestAnimationFrame(loop);
+if (game && params.get('watch') === 'ai') watchAI();
 const hudText = (id) => document.getElementById(id)?.textContent?.trim() ?? '';
 const hudOverlay = () => {
   if (document.getElementById('title')?.style.display === 'flex') return 'title';

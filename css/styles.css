@@ -163,3 +163,22 @@ body.is-touch #touch{display:flex}
   #touch .tact button{font-size:11px;border-radius:20px}
   #touch .tact [data-t="interact"]{font-size:13px}
 }
+
+/* Watch the AI */
+#watchBtn{margin-top:14px;background:transparent;font-size:14px;padding:11px 26px}
+#aiPanel{display:none;position:fixed;top:60px;right:14px;z-index:6;width:206px;padding:10px;background:rgba(20,16,12,.82);border:1px solid #8a6a3a;border-radius:8px;color:#ffcf8a;font-size:12px}
+#aiPanel.shown{display:block}
+#aiPanel select,#aiPanel button{display:block;width:100%;margin:0 0 6px;padding:7px 8px;font:inherit;font-size:13px;letter-spacing:0;color:#ffcf8a;background:#3a2a14;border:1px solid #8a6a3a;border-radius:4px}
+#aiPanel canvas{display:block;width:150px;height:100px;margin:6px auto}
+#aiPanel .ai-row{display:grid;grid-template-columns:90px 1fr;align-items:center;height:17px;white-space:nowrap;opacity:.72}
+#aiPanel .ai-row.held{opacity:1;font-weight:bold}
+#aiPanel .ai-row i{height:5px;background:rgba(255,207,138,.16)}#aiPanel .ai-row b{display:block;height:100%;width:0;background:#ffb85c}
+#aiPanel.idle .ai-live,#aiPanel.idle .ai-keys,#aiPanel .ai-keys{display:none}
+body.ai-on #touch,body.ai-on #hint{display:none!important}
+@media(max-width:600px),(max-height:620px){
+  #aiPanel{top:auto;right:auto;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:min(340px,calc(100vw - 24px))}
+  #aiPanel .ai-controls{display:flex;gap:8px}#aiPanel .ai-controls>*{flex:1;margin:0;min-height:40px}
+  #aiPanel .ai-live{display:none}#aiPanel:not(.idle) .ai-keys{display:block;margin-top:8px;text-align:center;min-height:15px}
+  #aiPanel.idle{top:12px;bottom:auto;width:150px;padding:6px}#aiPanel.idle select{display:none}
+}
+@media(max-height:620px){#aiPanel.idle{left:auto;right:60px;transform:none}}

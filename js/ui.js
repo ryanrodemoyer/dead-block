@@ -8,11 +8,15 @@ export class UI {
   constructor(hooks) {
     this.hooks = hooks; this.radar = document.getElementById('radar') ? new Radar(document.getElementById('radar')) : null; this._radioKey = null; this._radioAt = 0; this._msgKey = null; this._msgAt = 0; this._endKey = null; this._auditHtml = '';
     $('startBtn').addEventListener('click', () => hooks.start());
+    $('watchBtn')?.addEventListener('click', async () => {
+      const b = $('watchBtn'); b.disabled = true;
+      const ok = await hooks.watch?.(); b.disabled = false; b.textContent = ok ? 'WATCH THE AI' : 'AI COULD NOT LOAD — RETRY';
+    });
     $('againBtn').addEventListener('click', () => hooks.restart());
     $('copyBtn')?.addEventListener('click', async () => {
       const g = this._lastGame; if (!g) return;
       const s = g.stats, end = g.state === 'captured' ? 'CAUGHT' : 'ESCAPED';
-      const text = `DEAD BLOCK | ${end} in ${fmt(s.timeSurvived)} | Closest call: ${s.closestCall > 900 ? '—' : s.closestCall.toFixed(1) + 'm'} | Relays: ${s.relaysActivated}/3 | Logs: ${s.logsFound || 0}/4 | Gasps: ${s.gasps} — Can you outlast the fog? https://ryanrodemoyer.github.io/dead-block/`;
+      const text = `DEAD BLOCK | ${g.aiAssisted ? 'AI ' : ''}${end} in ${fmt(s.timeSurvived)} | Closest call: ${s.closestCall > 900 ? '—' : s.closestCall.toFixed(1) + 'm'} | Relays: ${s.relaysActivated}/3 | Logs: ${s.logsFound || 0}/4 | Gasps: ${s.gasps} — Can you outlast the fog? https://ryanrodemoyer.github.io/dead-block/`;
       const btn = $('copyBtn');
       try { await navigator.clipboard.writeText(text); } catch {
         const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand?.('copy'); ta.remove();
@@ -46,7 +50,7 @@ export class UI {
     let best = null, isNew = false;
     try {
       const raw = localStorage.getItem('dead_block_best_sec');
-      if (game.state === 'escaped') {
+      if (game.state === 'escaped' && !game.aiAssisted) { // AI runs never set the player's record
         if (raw === null || s.timeSurvived < Number(raw)) { localStorage.setItem('dead_block_best_sec', String(s.timeSurvived)); best = s.timeSurvived; isNew = true; }
         else best = Number(raw);
       } else if (raw !== null) best = Number(raw);
@@ -55,6 +59,7 @@ export class UI {
       ['Time survived', fmt(s.timeSurvived)], ['Closest call', s.closestCall > 900 ? '—' : `${s.closestCall.toFixed(1)} m`],
       ['Relays woken', `${s.relaysActivated}/3`], ['Breath holds', String(s.breathHolds)], ['Gasps', String(s.gasps)],
       ['Bottles thrown', String(s.decoysThrown)], ['Field Tape Logs', `${s.logsFound || 0}/4`], ['Block', `#${game.city.seed}`],
+      ...(game.aiAssisted ? [['Played by', 'The AI']] : []),
       ['Best escape', isNew ? `★ NEW BEST — ${fmt(best)}` : best === null ? '—' : fmt(best)],
     ];
     this._auditHtml = '— AUDIT REPORT —\n' + rows.map(([k, v]) => `${k.padEnd(15)} ${v}`).join('\n');
