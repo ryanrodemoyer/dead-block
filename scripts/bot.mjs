@@ -213,12 +213,12 @@ function play(seed) {
     const hd = hunterDist(game);
     if (process.env.BOT_DEBUG && ctx.steps % 50 === 0) console.error(`[debug seed=${seed}] step=${ctx.steps} state=${game.state} pos=${game.player.x.toFixed(1)},${game.player.z.toFixed(1)} hunter=${game.hunter.state}@${game.hunter.x.toFixed(1)},${game.hunter.z.toFixed(1)} hd=${hd.toFixed(1)} stam=${game.player.stamina.toFixed(0)} breath=${game.player.breath.toFixed(0)} relays=${game.city.relays.map((r) => r.id + ':' + (r.active ? 'on' : r.progress.toFixed(2))).join(' ')} path=${path?.length ?? '-'} wp=${wpIndex} unlocked=${game.extractionUnlocked}`);
 
-    // --- Flee: STALK/HUNT cannot be decoyed (no INVESTIGATE route in the SM).
-    // Break LOS by sprinting around buildings to a point 25 m away from the Hunter. ---
+    // --- Flee: break LOS around buildings and use emergency decoys (gen-29). ---
     const fleeing = ['HUNT', 'STALK'].includes(game.hunter.state) && hd < 25;
     if (!fleeing && wasFleeing) path = null;
     wasFleeing = fleeing;
     if (fleeing) {
+      if (wantDecoy() && hd >= 4.5) { throwDecoyAwayMoving(); path = null; continue; }
       if (!path || ctx.steps - lastReplanStep >= 30) {
         path = grid.findFleePath(game.player.x, game.player.z, game.hunter.x, game.hunter.z, game.hunter.targetX, game.hunter.targetZ);
         wpIndex = 0; lastReplanStep = ctx.steps;
@@ -285,7 +285,7 @@ function play(seed) {
     // --- Travel along the BFS path ---
     if (!path || ctx.steps - lastReplanStep >= 20) {
       lastReplanStep = ctx.steps;
-      const fresh = grid.findPath(game.player.x, game.player.z, relay.x, relay.z, 3.0, { avoid: { x: game.hunter.x, z: game.hunter.z, r: 12 } });
+      const fresh = grid.findPath(game.player.x, game.player.z, relay.x, relay.z, 3.0, { avoid: { x: game.hunter.x, z: game.hunter.z, r: 22 } });
       if (fresh) { path = fresh; wpIndex = 0; }
       else if (!path) { // fallback: steer directly (collision still resolves)
         drive(game, ctx, Math.atan2(relay.x - game.player.x, -(relay.z - game.player.z)),
@@ -306,8 +306,9 @@ function play(seed) {
     const remaining = Math.hypot(relay.x - game.player.x, relay.z - game.player.z);
     drive(game, ctx, Math.atan2(wx - game.player.x, -(wz - game.player.z)),
       {
-        // Sprint on any pursuit: walking (3.3) is slower than INVESTIGATE (3.4).
-        sprint: game.player.stamina > 10 && (remaining > 30 || (hd < 30 && game.hunter.state !== 'PATROL')),
+        // Conserve sprint stamina when calm (gen-27: walking regens 5/s) and
+        // never sprint right beside a patrolling Auditor (triggers predictive HEAR).
+        sprint: (hd < 30 && game.hunter.state !== 'PATROL') ? game.player.stamina > 10 : (hd >= 35 && game.player.stamina > 45 && remaining > 30),
         holdBreath: hd < 7 && hunterSees(game),
       });
   }
@@ -317,6 +318,9 @@ function play(seed) {
   const status = escaped ? 'escaped' : game.state === 'captured' ? 'captured' : ctx.steps >= stepCap ? 'step-cap' : game.state;
   return {
     seed, escaped, relaysActive, steps: ctx.steps, simSeconds: +(ctx.steps * DT).toFixed(1),
+    sprintPct: game.stats.timeSurvived > 0 ? Math.round((100 * game.stats.sprintTime) / game.stats.timeSurvived) : 0,
+    closestCall: +game.stats.closestCall.toFixed(1),
+    hearings: game.stats.hearings,
     invariantsViolated: ctx.violations.length, status,
     ...(ctx.violations.length ? { firstViolation: ctx.violations[0] } : {}),
   };
